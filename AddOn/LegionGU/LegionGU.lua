@@ -2761,6 +2761,7 @@ local panelPanels = NewPage("LegionGUPanelPanels", "Панели", "Panels",
 	"Прозрачная панель работает: клавиши и щелчки по её месту действуют. Чат виден целиком, пока вы пишете.",
 	"A see-through panel works: its keys and clicks on its place still act. The chat shows whole while you type.")
 local panelSliders = { ui_ = {}, photo_ = {}, game_ = {} }
+do
 local FADE_NAMES = { T("всегда видна", "always shown"), T("исчезает, видна в бою и под мышью", "fades, shows in a fight and under the mouse"),
 	T("исчезает, видна только в бою", "fades, shows in a fight only"), T("исчезает, видна только под мышью", "fades, shows under the mouse only"),
 	T("всегда скрыта", "always hidden") }
@@ -2824,6 +2825,7 @@ for mode in pairs(panelSliders) do
 		end
 	end
 end
+end
 ShowPanelMode("ui_")
 Check(panelPanels, "panelWake", T("Под мышью панель видна целиком, в бою — панели боя", "A panel shows whole under the mouse, the fight panels in a fight"), 16, -366, ApplyHide)
 Button(panelPanels, T("Показать все панели", "Show all panels"), 16, -400, 200, function()
@@ -2886,9 +2888,6 @@ end
 -- On top of it the photo blur, the cinema bars and the fading panels can stay on in play. Named modes keep all of
 -- it, up to ten, and a key walks through them. One do block: the file is near Lua's 200 locals.
 do
-local PC_CVARS = { "test_cameraOverShoulder", "test_cameraDynamicPitch", "test_cameraDynamicPitchBaseFovPad",
-	"test_cameraDynamicPitchBaseFovPadFlying", "cameraDistanceMaxZoomFactor" }
-local MAX_MODES = 10
 local function PcSet(k, v)
 	pcall(SetCVar, k, v)
 end
@@ -2910,7 +2909,8 @@ function GUWOW_PlayCamApply(release)
 	if DB.playCam and not release then
 		if not DB.pcSaved then
 			DB.pcSaved = {}
-			for _, k in ipairs(PC_CVARS) do
+			for _, k in ipairs({ "test_cameraOverShoulder", "test_cameraDynamicPitch", "test_cameraDynamicPitchBaseFovPad",
+				"test_cameraDynamicPitchBaseFovPadFlying", "cameraDistanceMaxZoomFactor" }) do
 				DB.pcSaved[k] = GetCVar(k)
 			end
 		end
@@ -2945,12 +2945,6 @@ function GUWOW_TogglePlayCam()
 	Refresh()
 	Say(DB.playCam and T("игровая камера включена.", "play camera on.") or T("игровая камера выключена.", "play camera off."))
 end
--- A mode is the whole look of the play camera: the framing, the blur, the bars and the panels.
-local function ModeTake(m)
-	DB.pcShift, DB.pcTilt, DB.pcFar = m.shift, m.tilt, m.far
-	DB.playCamBlur, DB.playCamBars, DB.playCamFade = m.blur, m.bars, m.fade
-	DB.playCam = true
-end
 function GUWOW_PlayCamMode(i)
 	if not DB then
 		return
@@ -2961,8 +2955,11 @@ function GUWOW_PlayCamMode(i)
 		Say(T("режима камеры " .. tostring(i) .. " нет.", "there is no camera mode " .. tostring(i) .. "."))
 		return
 	end
+	-- A mode is the whole look of the play camera: the framing, the blur, the bars and the panels.
 	DB.camMode = i
-	ModeTake(m)
+	DB.pcShift, DB.pcTilt, DB.pcFar = m.shift, m.tilt, m.far
+	DB.playCamBlur, DB.playCamBars, DB.playCamFade = m.blur, m.bars, m.fade
+	DB.playCam = true
 	PcChanged()
 	Refresh()
 	Say(T("режим камеры ", "camera mode ") .. i .. ": «" .. m.name .. "».")
@@ -3025,7 +3022,7 @@ local function ShowMode(i)
 	modeIndex = i
 	local m = DB.camModes[i]
 	modeBox:SetText(m and m.name or "")
-	modeHeader:SetText(T("Режимы камеры", "Camera modes") .. " (" .. #DB.camModes .. T(" из ", " of ") .. MAX_MODES .. ")"
+	modeHeader:SetText(T("Режимы камеры", "Camera modes") .. " (" .. #DB.camModes .. T(" из ", " of ") .. 10 .. ")"
 		.. (m and ("   " .. T("номер ", "number ") .. i) or ""))
 end
 widgets.camModes = { Refresh = function()
@@ -3053,14 +3050,14 @@ local function ModeNow(name)
 	return { name = name, shift = DB.pcShift, tilt = DB.pcTilt, far = DB.pcFar and true or false,
 		blur = DB.playCamBlur and true or false, bars = DB.playCamBars and true or false, fade = DB.playCamFade and true or false }
 end
-local function ModeStep(d)
-	local n = #DB.camModes
-	if n > 0 then
-		ShowMode((modeIndex - 1 + d) % n + 1)
-	end
+for _, d in ipairs({ -1, 1 }) do
+	Button(pageCam, d < 0 and "<" or ">", d < 0 and 16 or 208, -336, 30, function()
+		modeBox:ClearFocus()
+		if #DB.camModes > 0 then
+			ShowMode((modeIndex - 1 + d) % #DB.camModes + 1)
+		end
+	end)
 end
-Button(pageCam, "<", 16, -336, 30, function() modeBox:ClearFocus() ModeStep(-1) end)
-Button(pageCam, ">", 208, -336, 30, function() modeBox:ClearFocus() ModeStep(1) end)
 Button(pageCam, T("Сохранить", "Save"), 244, -336, 110, function()
 	modeBox:ClearFocus()
 	local name = ModeName()
@@ -3075,7 +3072,7 @@ Button(pageCam, T("Сохранить", "Save"), 244, -336, 110, function()
 			ShowMode(i)
 			Say(T("режим «", "mode «") .. name .. T("» перезаписан.", "» overwritten."))
 		end)
-	elseif #DB.camModes >= MAX_MODES then
+	elseif #DB.camModes >= 10 then
 		Say(T("режимов уже 10. Удалите ненужный, чтобы сохранить новый.", "there are 10 modes already. Delete one to save a new one."))
 	else
 		table.insert(DB.camModes, ModeNow(name))
