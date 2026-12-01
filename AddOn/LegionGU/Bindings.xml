@@ -11,6 +11,12 @@
 	<Binding name="GUWOW_TIMER">
 		GUWOW_TimerShot()
 	</Binding>
+	<Binding name="GUWOW_PLAYCAM">
+		GUWOW_TogglePlayCam()
+	</Binding>
+	<Binding name="GUWOW_CAMNEXT">
+		GUWOW_PlayCamNext()
+	</Binding>
 	<Binding name="GUWOW_TOGGLE">
 		GUWOW_ToggleMod()
 	</Binding>

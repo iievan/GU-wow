@@ -56,6 +56,8 @@ local DEFAULTS = {
 	autoShot = false,
 	-- 27.11.2026: the night's own dials, 50 for the moon tint and the mist is the look before them.
 	moonTint = 50, nightStars = 30, nightMist = 50, fireFlicker = 30, nightEye = 20,
+	-- 02.12.2026: the play camera, off until the player turns it on; its framing starts as the photo camera's.
+	playCam = false, playCamBlur = true, playCamBars = false, playCamFade = false, pcShift = 50, pcTilt = 0, pcFar = true,
 }
 -- 1.7.3: how much of each panel shows, 100 whole, 0 gone: ui_ in plain play, photo_ in photo mode, game_ in the
 -- play photo mode (1.7.6), where only the chat stays by default.
@@ -405,7 +407,8 @@ local function GameState()
 	if IsFlying and IsFlying() then
 		s = s + 4
 	end
-	if photo or (game and DB.gamePhoto) then
+	-- 02.12.2026: the play camera may bring the photo blur into normal play (see the page «Play camera»).
+	if photo or (game and DB.gamePhoto) or (DB.playCam and DB.playCamBlur) then
 		s = s + 8
 	end
 	if V("wet") and not lowQuality then
@@ -469,7 +472,7 @@ local function Paint()
 		+ (checkView and 16 or 0)
 	local chatL, chatT, chatR, chatB = ChatRect()
 	-- The style cell also carries the switches of 2.0.3: 16 the fire smoke, 32 the thicker ground mist in the rain.
-	local extra = { state, time, Code(V("nightDepth")), Code(Effective("ao")), (V("style") or 0) + ((DB.cinema or (game and DB.gamePhoto)) and 8 or 0)
+	local extra = { state, time, Code(V("nightDepth")), Code(Effective("ao")), (V("style") or 0) + (((photo and DB.cinema) or (game and DB.gamePhoto) or (DB.playCam and DB.playCamBlur and DB.playCamBars)) and 8 or 0)
 		+ (DB.smoke and 16 or 0) + (DB.rainMist and 32 or 0),
 		Code(V("grain") or 0), Code(DB.photoBlur or 35), switches, Code(haze), Code(hdr), facing,
 		Code(V("mistHigh") or 0), Code(V("rayDefinition") or 0), Code(V("mistFlow") or 0),
@@ -603,15 +606,17 @@ end
 -- the player types in the chat, points at the panel or fights (the fight panels).
 local function PanelAlpha(g)
 	local key = g[1]
+	-- The play camera (02.12.2026) may fade the panels the same way, to the same game_ dials.
+	local fade = game or (DB.playCam and DB.playCamFade)
 	-- The play photo mode (2.0): a panel under 90 rests hidden while nothing happens and comes up whole in a fight,
 	-- under the mouse or, the chat, while the player types. Each panel on its own; one at 90 and up keeps its dial.
-	if game and not photo and (DB["game_" .. key] or 100) < 90 then
+	if fade and not photo and (DB["game_" .. key] or 100) < 90 then
 		if InCombatLockdown() or MouseOver(g[3]) or (key == "chat" and (chatTyping or (ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()))) then
 			return 1
 		end
 		return 0
 	end
-	local a = ((photo and DB["photo_" .. key]) or (game and DB["game_" .. key]) or DB["ui_" .. key] or 100) / 100
+	local a = ((photo and DB["photo_" .. key]) or (fade and DB["game_" .. key]) or DB["ui_" .. key] or 100) / 100
 	if a >= 1 then
 		return 1
 	end
@@ -669,7 +674,7 @@ local function PanelFade(dt, all)
 		elseif a < goal then
 			a = math.min(goal, a + dt * FADE_IN)
 		elseif a > goal then
-			a = math.max(goal, a - dt * ((game and not photo) and FADE_IDLE or FADE_OUT))
+			a = math.max(goal, a - dt * (((game or (DB.playCam and DB.playCamFade)) and not photo) and FADE_IDLE or FADE_OUT))
 		end
 		if all or a ~= panelNow[key] then
 			panelNow[key] = a
@@ -1192,10 +1197,13 @@ local function Photo(on)
 		if DB.hideNames then
 			Names(false)
 		end
+		-- The play camera gives the game its own camera back first, so photo mode saves and restores those.
+		GUWOW_PlayCamApply(true)
 		CamOn()
 		GridShow()
 	else
 		CamOff()
+		GUWOW_PlayCamApply()
 		grid:Hide()
 		Names(true)
 		if photoPanels then
@@ -1328,6 +1336,8 @@ BINDING_NAME_GUWOW_TOGGLE = T("Включить или выключить Graphi
 BINDING_NAME_GUWOW_PHOTO = T("Фоторежим (прячет интерфейс, размывает фон)", "Photo mode (hides the interface, blurs the background)")
 BINDING_NAME_GUWOW_SHOT = T("Чистый снимок экрана", "Clean screenshot")
 BINDING_NAME_GUWOW_GAME = T("Игровой фоторежим (прячет панели, игра идёт)", "Play photo mode (hides the panels, the game goes on)")
+BINDING_NAME_GUWOW_PLAYCAM = T("Игровая камера: вкл/выкл", "Play camera: on/off")
+BINDING_NAME_GUWOW_CAMNEXT = T("Игровая камера: следующий режим", "Play camera: the next mode")
 BINDING_NAME_GUWOW_TIMER = T("Снимок через 3 секунды", "Screenshot in 3 seconds")
 
 -- ---------------------------------------------------------------------------------------------------------------
@@ -2838,6 +2848,266 @@ elseif Settings and Settings.RegisterCanvasLayoutCategory then
 	Settings.RegisterAddOnCategory(category)
 end
 
+-- The play camera (02.12.2026): the photo camera's framing in normal play. The hero shifts in the frame and the
+-- camera tilts and goes farther, by the same CVars as photo mode; the game's own values come back when it is off.
+-- On top of it the photo blur, the cinema bars and the fading panels can stay on in play. Named modes keep all of
+-- it, up to ten, and a key walks through them. One do block: the file is near Lua's 200 locals.
+do
+local PC_CVARS = { "test_cameraOverShoulder", "test_cameraDynamicPitch", "test_cameraDynamicPitchBaseFovPad",
+	"test_cameraDynamicPitchBaseFovPadFlying", "cameraDistanceMaxZoomFactor" }
+local MAX_MODES = 10
+local function PcSet(k, v)
+	pcall(SetCVar, k, v)
+end
+-- The first time the play camera takes the framing the player has in photo mode.
+local function PcInit()
+	if not DB.pcTaken then
+		DB.pcTaken = true
+		DB.pcShift, DB.pcTilt, DB.pcFar = DB.camShift or 50, DB.camTilt or 0, DB.camFar ~= false
+	end
+	DB.camModes = DB.camModes or {}
+end
+-- Photo mode has the camera to itself: release gives the game its own values back before photo mode saves them,
+-- and the play camera comes on again when photo mode ends (see Photo).
+function GUWOW_PlayCamApply(release)
+	if not DB or (photo and not release) then
+		return
+	end
+	PcInit()
+	if DB.playCam and not release then
+		if not DB.pcSaved then
+			DB.pcSaved = {}
+			for _, k in ipairs(PC_CVARS) do
+				DB.pcSaved[k] = GetCVar(k)
+			end
+		end
+		local saved = DB.pcSaved
+		PcSet("test_cameraOverShoulder", ((DB.pcShift or 50) - 50) / 50 * 3)
+		local tilt = (DB.pcTilt or 0) / 100
+		PcSet("test_cameraDynamicPitch", tilt > 0 and 1 or (saved.test_cameraDynamicPitch or 0))
+		if tilt > 0 then
+			PcSet("test_cameraDynamicPitchBaseFovPad", tilt)
+			PcSet("test_cameraDynamicPitchBaseFovPadFlying", tilt)
+		end
+		PcSet("cameraDistanceMaxZoomFactor", DB.pcFar and 2.6 or (saved.cameraDistanceMaxZoomFactor or 1.9))
+		StaticPopup_Hide("EXPERIMENTAL_CVAR_WARNING")
+	elseif DB.pcSaved then
+		for k, v in pairs(DB.pcSaved) do
+			PcSet(k, v)
+		end
+		DB.pcSaved = nil
+	end
+end
+local function PcChanged()
+	GUWOW_PlayCamApply()
+	PanelGoals()
+	Paint()
+end
+function GUWOW_TogglePlayCam()
+	if not DB then
+		return
+	end
+	DB.playCam = not DB.playCam
+	PcChanged()
+	Refresh()
+	Say(DB.playCam and T("игровая камера включена.", "play camera on.") or T("игровая камера выключена.", "play camera off."))
+end
+-- A mode is the whole look of the play camera: the framing, the blur, the bars and the panels.
+local function ModeTake(m)
+	DB.pcShift, DB.pcTilt, DB.pcFar = m.shift, m.tilt, m.far
+	DB.playCamBlur, DB.playCamBars, DB.playCamFade = m.blur, m.bars, m.fade
+	DB.playCam = true
+end
+function GUWOW_PlayCamMode(i)
+	if not DB then
+		return
+	end
+	PcInit()
+	local m = DB.camModes[i]
+	if not m then
+		Say(T("режима камеры " .. tostring(i) .. " нет.", "there is no camera mode " .. tostring(i) .. "."))
+		return
+	end
+	DB.camMode = i
+	ModeTake(m)
+	PcChanged()
+	Refresh()
+	Say(T("режим камеры ", "camera mode ") .. i .. ": «" .. m.name .. "».")
+end
+function GUWOW_PlayCamNext()
+	if not DB then
+		return
+	end
+	PcInit()
+	local n = #DB.camModes
+	if n == 0 then
+		Say(T("режимов камеры пока нет: их сохраняют на странице «Игровая камера».", "no camera modes yet: save them on the «Play camera» page."))
+		return
+	end
+	GUWOW_PlayCamMode((DB.camMode or 0) % n + 1)
+end
+
+local pageCam = NewPage("LegionGUPanelCam", "Игровая камера", "Play camera",
+	"Камера из фоторежима в обычной игре: герой в кадре, наклон, размытие фона и панели. Меняется сразу.",
+	"The photo mode camera in normal play: the hero in the frame, the tilt, the background blur and the panels. Applies at once.")
+Check(pageCam, "playCam", T("Игровая камера: герой в кадре как в фоторежиме", "Play camera: the hero framed as in photo mode"), 16, -60, PcChanged)
+Button(pageCam, T("Взять из фоторежима", "Take from photo mode"), 470, -62, 200, function()
+	DB.pcShift, DB.pcTilt, DB.pcFar = DB.camShift or 50, DB.camTilt or 0, DB.camFar ~= false
+	PcChanged()
+	Refresh()
+	Say(T("камера взята из фоторежима.", "the camera is taken from photo mode."))
+end)
+Slider(pageCam, "pcShift", T("Герой в кадре: левее или правее", "The hero in the frame: left or right"), 22, -116, nil, nil, nil,
+	T("50 — герой по центру", "50 keeps the hero in the centre"), function() GUWOW_PlayCamApply() end)
+Slider(pageCam, "pcTilt", T("Наклон камеры: больше неба", "Camera tilt: more sky"), 336, -116, nil, nil, nil,
+	T("Герой опускается в кадре, над ним больше неба. 0 — как в игре", "The hero goes lower in the frame, more sky above. 0 is the game's own"), function() GUWOW_PlayCamApply() end)
+Check(pageCam, "pcFar", T("Камера дальше обычного", "The camera farther than usual"), 16, -150, function() GUWOW_PlayCamApply() end)
+
+Header(pageCam, T("Что ещё действует в игре", "What else works in play"), 16, -194)
+Check(pageCam, "playCamBlur", T("Размытие фона как в фоторежиме", "The background blur as in photo mode"), 16, -214, PcChanged)
+Check(pageCam, "playCamBars", T("Кинорамка вместе с размытием", "The cinema bars with the blur"), 336, -214, PcChanged)
+Check(pageCam, "playCamFade", T("Панели исчезают, пока ничего не происходит", "The panels fade while nothing happens"), 16, -240, PcChanged)
+do
+local note = pageCam:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+note:SetPoint("TOPLEFT", 16, -270)
+note:SetWidth(700)
+note:SetJustifyH("LEFT")
+note:SetText(T("Без галочки панели видны как обычно. С галочкой они медленно исчезают и появляются в бою и под мышью, как в игровом фоторежиме. Насколько видна каждая панель, задаёт столбец «игровой» на странице «Панели». Сила размытия общая с фоторежимом.",
+	"Unticked, the panels show as usual. Ticked, they slowly fade and come up in a fight and under the mouse, as in the play photo mode. How much of each panel shows is the «play» column on the «Panels» page. The blur strength is shared with photo mode."))
+end
+
+-- The modes: the arrows walk through them, the box holds the name to save under, apply or delete.
+local modeHeader = Header(pageCam, "", 16, -318)
+local modeIndex = 0
+local modeBox = CreateFrame("EditBox", "LegionGUCamModeName", pageCam, "InputBoxTemplate")
+modeBox:SetPoint("TOPLEFT", 56, -336)
+modeBox:SetWidth(146)
+modeBox:SetHeight(22)
+modeBox:SetAutoFocus(false)
+modeBox:SetMaxLetters(24)
+modeBox:SetScript("OnEnterPressed", modeBox.ClearFocus)
+modeBox:SetScript("OnEscapePressed", modeBox.ClearFocus)
+modeBox:SetScript("OnHide", modeBox.ClearFocus)
+local function ShowMode(i)
+	modeIndex = i
+	local m = DB.camModes[i]
+	modeBox:SetText(m and m.name or "")
+	modeHeader:SetText(T("Режимы камеры", "Camera modes") .. " (" .. #DB.camModes .. T(" из ", " of ") .. MAX_MODES .. ")"
+		.. (m and ("   " .. T("номер ", "number ") .. i) or ""))
+end
+widgets.camModes = { Refresh = function()
+	if not DB then
+		return
+	end
+	PcInit()
+	local typed = modeBox:GetText() or ""
+	ShowMode(math.min(math.max(DB.camMode or modeIndex, #DB.camModes > 0 and 1 or 0), #DB.camModes))
+	if typed ~= "" and modeBox:HasFocus() then
+		modeBox:SetText(typed)
+	end
+end }
+local function ModeName()
+	return (string.gsub(string.gsub(modeBox:GetText() or "", "|", ""), "^%s*(.-)%s*$", "%1"))
+end
+local function FindMode(name)
+	for i, m in ipairs(DB.camModes) do
+		if m.name == name then
+			return i
+		end
+	end
+end
+local function ModeNow(name)
+	return { name = name, shift = DB.pcShift, tilt = DB.pcTilt, far = DB.pcFar and true or false,
+		blur = DB.playCamBlur and true or false, bars = DB.playCamBars and true or false, fade = DB.playCamFade and true or false }
+end
+local function ModeStep(d)
+	local n = #DB.camModes
+	if n > 0 then
+		ShowMode((modeIndex - 1 + d) % n + 1)
+	end
+end
+Button(pageCam, "<", 16, -336, 30, function() modeBox:ClearFocus() ModeStep(-1) end)
+Button(pageCam, ">", 208, -336, 30, function() modeBox:ClearFocus() ModeStep(1) end)
+Button(pageCam, T("Сохранить", "Save"), 244, -336, 110, function()
+	modeBox:ClearFocus()
+	local name = ModeName()
+	if name == "" then
+		name = T("Режим ", "Mode ") .. (#DB.camModes + 1)
+	end
+	local i = FindMode(name)
+	if i then
+		Confirm(T("Перезаписать режим «", "Overwrite the mode «") .. name .. T("» текущей камерой?", "» with the current camera?"), function()
+			DB.camModes[i] = ModeNow(name)
+			DB.camMode = i
+			ShowMode(i)
+			Say(T("режим «", "mode «") .. name .. T("» перезаписан.", "» overwritten."))
+		end)
+	elseif #DB.camModes >= MAX_MODES then
+		Say(T("режимов уже 10. Удалите ненужный, чтобы сохранить новый.", "there are 10 modes already. Delete one to save a new one."))
+	else
+		table.insert(DB.camModes, ModeNow(name))
+		DB.camMode = #DB.camModes
+		ShowMode(#DB.camModes)
+		Say(T("режим «", "mode «") .. name .. T("» сохранён под номером ", "» saved as number ") .. #DB.camModes .. ".")
+	end
+end)
+Button(pageCam, T("Включить", "Use"), 360, -336, 110, function()
+	modeBox:ClearFocus()
+	local i = FindMode(ModeName())
+	if i then
+		GUWOW_PlayCamMode(i)
+	else
+		Say(T("режима с таким названием нет.", "there is no mode with this name."))
+	end
+end)
+Button(pageCam, T("Удалить", "Delete"), 476, -336, 110, function()
+	modeBox:ClearFocus()
+	local name = ModeName()
+	local i = FindMode(name)
+	if not i then
+		Say(T("режима с таким названием нет.", "there is no mode with this name."))
+		return
+	end
+	Confirm(T("Удалить режим «", "Delete the mode «") .. name .. "»?", function()
+		table.remove(DB.camModes, i)
+		DB.camMode = nil
+		ShowMode(math.min(i, #DB.camModes))
+		Say(T("режим «", "mode «") .. name .. T("» удалён.", "» deleted."))
+	end)
+end)
+do
+local note = pageCam:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+note:SetPoint("TOPLEFT", 16, -372)
+note:SetWidth(700)
+note:SetJustifyH("LEFT")
+note:SetText(T("Режим хранит всё, что выше: положение героя, наклон, дальность, размытие, кинорамку и панели. Клавиши «Игровая камера: вкл/выкл» и «Игровая камера: следующий режим» назначаются в меню игры → Назначение клавиш → GUWOW. Команды чата: /gu cam включает и выключает, /gu cam 2 включает режим номер 2.",
+	"A mode keeps all of the above: the hero's place, the tilt, the distance, the blur, the cinema bars and the panels. The keys «Play camera: on/off» and «Play camera: the next mode» are set in the game menu → Key Bindings → GUWOW. Chat: /gu cam toggles, /gu cam 2 uses mode number 2."))
+end
+
+pageCam:SetScript("OnShow", function()
+	GrowOptions()
+	Refresh()
+end)
+pageCam:SetScript("OnHide", ShrinkOptions)
+pageCam.refresh = Refresh
+pageCam.okay = function() end
+pageCam.cancel = function() end
+guPages[12] = pageCam
+if InterfaceOptions_AddCategory then
+	InterfaceOptions_AddCategory(pageCam)
+end
+
+-- The test_ CVars do not outlive the session on every client: the play camera puts itself on again at each login.
+local pcEvents = CreateFrame("Frame")
+pcEvents:RegisterEvent("PLAYER_ENTERING_WORLD")
+pcEvents:SetScript("OnEvent", function()
+	if DB then
+		PcInit()
+		GUWOW_PlayCamApply()
+	end
+end)
+end
+
 local function OpenPanel()
 	if category then
 		Settings.OpenToCategory(category:GetID())
@@ -2873,6 +3143,10 @@ SlashCmdList["LEGIONGU"] = function(msg)
 		SelfHeal()
 	elseif msg == "report" or msg == "ошибка" or msg == "support" or msg == "поддержка" then
 		OpenReport()
+	elseif msg == "cam" or msg == "камера" then
+		GUWOW_TogglePlayCam()
+	elseif string.match(msg, "^cam %d+$") or string.match(msg, "^камера %d+$") then
+		GUWOW_PlayCamMode(tonumber(string.match(msg, "%d+")))
 	elseif msg ~= "" and msg ~= "menu" and msg ~= "меню" then
 		-- «help» and any word the addon does not know: the list, so a mistyped command still shows the way.
 		Say(T("/gu меню · /gu photo фоторежим · /gu game игровой фоторежим · /gu shot чистый снимок · /gu check проверка глубины · /gu fix самолечение · /gu report написать в поддержку · /gu news что нового",
