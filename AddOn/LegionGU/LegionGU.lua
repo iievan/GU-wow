@@ -587,6 +587,12 @@ local mmByPanel = false
 local chatTyping = false
 -- The panels that matter in a fight: with «wake» on they show whole while the player fights.
 local FIGHT = { bars = true, player = true, target = true, party = true, castbar = true }
+-- 02.12.2026: how each panel behaves when the panels fade (the play photo mode, the play camera), the player's
+-- choice on the page «Panels»: 1 always shown, 2 fades and shows in a fight and under the mouse, 3 in a fight only,
+-- 4 under the mouse only, 5 always hidden. Before a choice the old rule stands: a dial at 90 and up always shows.
+local function FadeMode(key)
+	return DB["fade_" .. key] or ((DB["game_" .. key] or 100) >= 90 and 1 or 2)
+end
 -- A group's frames under the mouse: the frame's own rectangle, so a see-through panel still answers.
 local function MouseOver(names)
 	local cx, cy = GetCursorPosition()
@@ -610,8 +616,10 @@ local function PanelAlpha(g)
 	local fade = game or (DB.playCam and DB.playCamFade)
 	-- The play photo mode (2.0): a panel under 90 rests hidden while nothing happens and comes up whole in a fight,
 	-- under the mouse or, the chat, while the player types. Each panel on its own; one at 90 and up keeps its dial.
-	if fade and not photo and (DB["game_" .. key] or 100) < 90 then
-		if InCombatLockdown() or MouseOver(g[3]) or (key == "chat" and (chatTyping or (ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow()))) then
+	if fade and not photo then
+		local m = FadeMode(key)
+		if m == 1 or (key == "chat" and (chatTyping or (ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow())))
+			or ((m == 2 or m == 3) and InCombatLockdown()) or ((m == 2 or m == 4) and MouseOver(g[3])) then
 			return 1
 		end
 		return 0
@@ -644,8 +652,8 @@ end
 -- Each group's alpha on screen and the one it goes to: under the mouse or in a fight a panel comes up softly and
 -- goes back slower still, the eye follows it. A dial, photo mode or the chat set it at once.
 local panelGoal, panelNow = {}, {}
--- The play photo mode lets a resting panel go slowly, over four seconds.
-local FADE_IN, FADE_OUT, FADE_IDLE = 3, 1.25, 0.25
+-- 02.12.2026: every panel comes and goes in half a second, the player found the slow fade too long.
+local FADE_IN, FADE_OUT, FADE_IDLE = 2, 2, 2
 local function PanelGoals()
 	for _, g in ipairs(HIDE_GROUPS) do
 		panelGoal[g[1]] = PanelAlpha(g)
@@ -1710,8 +1718,8 @@ homeText:SetPoint("TOPLEFT", 16, -52)
 homeText:SetWidth(600)
 homeText:SetJustifyH("LEFT")
 homeText:SetSpacing(4)
-homeText:SetText(T("Туман, лучи солнца, ночь по игровым часам, свет огней и картинка. Всё меняется сразу.\n\nСтраницы слева:\n«Сообщение в поддержку» — написать автору об ошибке, со снимком экрана.\n«Основные» — включатель мода и готовые пресеты.\n«Атмосфера» — туман, погода, мокрая земля, тени и марево.\n«Лучи» — лучи солнца и свечение в тумане, со своими пресетами.\n«Ночь» — темнота, свет огней и подземелья.\n«Картинка» — резкость, цвет, яркость, размытие при движении и плёночные эффекты.\n«Дополнительно» — стили, коды, свои пресеты, поведение и видимость панелей.\n«Фоторежим» — снимки, своя клавиша и всё, что нужно только для них.\n\nПодсказки:\nНаведите мышь на ползунок, и появится подсказка простыми словами.\nF11 включает и выключает весь мод. Клавиши фоторежима и игрового фоторежима назначаются на странице «Фоторежим».\nИгровой фоторежим медленно прячет панели, пока ничего не происходит. В бою и под мышью панель появляется. Панель с видимостью 90 и выше видна всегда. Видимость задаётся на странице «Панели».\nКнопка у миникарты: левая — меню, правая — вкл/выкл, средняя — фоторежим, Alt + левая — игровой фоторежим.\nКоманды чата: /gu меню · /gu photo · /gu game · /gu shot · /gu check · /gu fix · /gu report · /gu help.",
-	"Fog, sun rays, night by the game clock, firelight and the picture. Everything applies at once.\n\nThe pages on the left:\nMessage to support — tell the author about a bug, with a screenshot.\nMain — the mod switch and the ready presets.\nAtmosphere — fog, weather, wet ground, shadows and heat haze.\nRays — the sun rays and the glow in the fog, with their own presets.\nNight — darkness, firelight and dungeons.\nPicture — sharpness, colour, brightness, motion blur and the film effects.\nExtras — styles, codes, your presets, behaviour and the panels you see.\nPhoto mode — screenshots, its own key and what only they need.\n\nHints:\nHover a slider for a tip in plain words.\nF11 toggles the whole mod. The photo mode and play photo mode keys are set on the Photo mode page.\nThe play photo mode slowly hides the panels while nothing happens. In a fight and under the mouse a panel comes up. A panel at 90 and up always shows. The dials are on the Panels page.\nThe minimap button: left opens the menu, right toggles, middle starts photo mode, Alt + left the play photo mode.\nChat commands: /gu menu · /gu photo · /gu game · /gu shot · /gu check · /gu fix · /gu report · /gu help."))
+homeText:SetText(T("Туман, лучи солнца, ночь по игровым часам, свет огней и картинка. Всё меняется сразу.\n\nСтраницы слева:\n«Сообщение в поддержку» — написать автору об ошибке, со снимком экрана.\n«Основные» — включатель мода и готовые пресеты.\n«Атмосфера» — туман, погода, мокрая земля, тени и марево.\n«Лучи» — лучи солнца и свечение в тумане, со своими пресетами.\n«Ночь» — темнота, свет огней и подземелья.\n«Картинка» — резкость, цвет, яркость, размытие при движении и плёночные эффекты.\n«Дополнительно» — стили, коды, свои пресеты, поведение и видимость панелей.\n«Фоторежим» — снимки, своя клавиша и всё, что нужно только для них.\n\nПодсказки:\nНаведите мышь на ползунок, и появится подсказка простыми словами.\nF11 включает и выключает весь мод. Клавиши фоторежима и игрового фоторежима назначаются на странице «Фоторежим».\nИгровой фоторежим и игровая камера прячут панели за полсекунды. Какая панель исчезает и когда появляется, выбирается на странице «Панели», кнопка «Исчезающие».\nКнопка у миникарты: левая — меню, правая — вкл/выкл, средняя — фоторежим, Alt + левая — игровой фоторежим.\nКоманды чата: /gu меню · /gu photo · /gu game · /gu shot · /gu check · /gu fix · /gu report · /gu help.",
+	"Fog, sun rays, night by the game clock, firelight and the picture. Everything applies at once.\n\nThe pages on the left:\nMessage to support — tell the author about a bug, with a screenshot.\nMain — the mod switch and the ready presets.\nAtmosphere — fog, weather, wet ground, shadows and heat haze.\nRays — the sun rays and the glow in the fog, with their own presets.\nNight — darkness, firelight and dungeons.\nPicture — sharpness, colour, brightness, motion blur and the film effects.\nExtras — styles, codes, your presets, behaviour and the panels you see.\nPhoto mode — screenshots, its own key and what only they need.\n\nHints:\nHover a slider for a tip in plain words.\nF11 toggles the whole mod. The photo mode and play photo mode keys are set on the Photo mode page.\nThe play photo mode and the play camera hide the panels in half a second. Which panel fades and when it comes up is chosen on the Panels page, the Fading button.\nThe minimap button: left opens the menu, right toggles, middle starts photo mode, Alt + left the play photo mode.\nChat commands: /gu menu · /gu photo · /gu game · /gu shot · /gu check · /gu fix · /gu report · /gu help."))
 
 local panel = CreateFrame("Frame", "LegionGUPanel", UIParent)
 panel.name = T("Основные", "Main")
@@ -2753,6 +2761,9 @@ local panelPanels = NewPage("LegionGUPanelPanels", "Панели", "Panels",
 	"Прозрачная панель работает: клавиши и щелчки по её месту действуют. Чат виден целиком, пока вы пишете.",
 	"A see-through panel works: its keys and clicks on its place still act. The chat shows whole while you type.")
 local panelSliders = { ui_ = {}, photo_ = {}, game_ = {} }
+local FADE_NAMES = { T("всегда видна", "always shown"), T("исчезает, видна в бою и под мышью", "fades, shows in a fight and under the mouse"),
+	T("исчезает, видна только в бою", "fades, shows in a fight only"), T("исчезает, видна только под мышью", "fades, shows under the mouse only"),
+	T("всегда скрыта", "always hidden") }
 local panelMode = "ui_"
 local modeNote = panelPanels:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 modeNote:SetPoint("TOPLEFT", 490, -74)
@@ -2768,7 +2779,7 @@ local function ShowPanelMode(mode)
 		end
 	end
 	modeNote:SetText(mode == "ui_" and T("Сейчас: обычная игра", "Now: plain play")
-		or mode == "game_" and T("Сейчас: игровой", "Now: play photo") or T("Сейчас: фоторежим", "Now: photo mode"))
+		or mode == "game_" and T("Сейчас: исчезающие панели", "Now: fading panels") or T("Сейчас: фоторежим", "Now: photo mode"))
 end
 Button(panelPanels, T("Обычная игра", "Plain play"), 16, -70, 150, function()
 	ShowPanelMode("ui_")
@@ -2776,12 +2787,30 @@ end)
 Button(panelPanels, T("Фоторежим", "Photo mode"), 172, -70, 150, function()
 	ShowPanelMode("photo_")
 end)
-Button(panelPanels, T("Игровой фоторежим", "Play photo mode"), 328, -70, 150, function()
+Button(panelPanels, T("Исчезающие", "Fading"), 328, -70, 150, function()
 	ShowPanelMode("game_")
 end)
 for mode in pairs(panelSliders) do
 	for i, g in ipairs(HIDE_GROUPS) do
-		local s = Slider(panelPanels, mode .. g[1], g[2], i <= 5 and 20 or 340, -120 - ((i - 1) % 5) * 48, 0, 100, nil,
+		local x, y = i <= 5 and 20 or 340, -120 - ((i - 1) % 5) * 48
+		-- The fading panels (02.12.2026): a button per panel walks through its behaviour instead of a dial.
+		if mode == "game_" then
+			local label = panelPanels:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+			label:SetPoint("TOPLEFT", x, y + 6)
+			label:SetText(g[2])
+			local b = Button(panelPanels, "", x, y - 10, 290, function(self)
+				DB["fade_" .. g[1]] = FadeMode(g[1]) % #FADE_NAMES + 1
+				self:Refresh()
+				ApplyHide()
+			end)
+			b.Refresh = function(self)
+				self:SetText(FADE_NAMES[FadeMode(g[1])])
+			end
+			widgets["LegionGUFade" .. i] = b
+			table.insert(panelSliders[mode], label)
+			table.insert(panelSliders[mode], b)
+		else
+		local s = Slider(panelPanels, mode .. g[1], g[2], x, y, 0, 100, nil,
 			mode == "ui_" and T("Сколько видно панели в обычной игре. 100 — целиком, 0 — не видно совсем",
 				"How much of the panel shows in plain play. 100 whole, 0 not at all")
 			or mode == "game_" and T("Игровой фоторежим. 90 и выше — панель видна всегда. Ниже 90 — панель медленно прячется, пока ничего не происходит, и появляется в бою и под мышью",
@@ -2792,6 +2821,7 @@ for mode in pairs(panelSliders) do
 				ApplyHide()
 			end)
 		table.insert(panelSliders[mode], s)
+		end
 	end
 end
 ShowPanelMode("ui_")
@@ -2799,6 +2829,9 @@ Check(panelPanels, "panelWake", T("Под мышью панель видна ц�
 Button(panelPanels, T("Показать все панели", "Show all panels"), 16, -400, 200, function()
 	for _, g in ipairs(HIDE_GROUPS) do
 		DB[panelMode .. g[1]] = panelMode == "photo_" and 0 or 100
+		if panelMode == "game_" then
+			DB["fade_" .. g[1]] = 1
+		end
 	end
 	ApplyHide()
 	Refresh()
@@ -2972,8 +3005,8 @@ local note = pageCam:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 note:SetPoint("TOPLEFT", 16, -270)
 note:SetWidth(700)
 note:SetJustifyH("LEFT")
-note:SetText(T("Без галочки панели видны как обычно. С галочкой они медленно исчезают и появляются в бою и под мышью, как в игровом фоторежиме. Насколько видна каждая панель, задаёт столбец «игровой» на странице «Панели». Сила размытия общая с фоторежимом.",
-	"Unticked, the panels show as usual. Ticked, they slowly fade and come up in a fight and under the mouse, as in the play photo mode. How much of each panel shows is the «play» column on the «Panels» page. The blur strength is shared with photo mode."))
+note:SetText(T("Без галочки панели видны как обычно. С галочкой они исчезают за полсекунду, как в игровом фоторежиме. Какая панель исчезает и когда появляется, выбирается на странице «Панели», кнопка «Исчезающие». Сила размытия общая с фоторежимом.",
+	"Unticked, the panels show as usual. Ticked, they fade in half a second, as in the play photo mode. Which panel fades and when it comes up is chosen on the «Panels» page, the «Fading» button. The blur strength is shared with photo mode."))
 end
 
 -- The modes: the arrows walk through them, the box holds the name to save under, apply or delete.
