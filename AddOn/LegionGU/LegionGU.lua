@@ -2761,10 +2761,8 @@ local panelPanels = NewPage("LegionGUPanelPanels", "Панели", "Panels",
 	"Прозрачная панель работает: клавиши и щелчки по её месту действуют. Чат виден целиком, пока вы пишете.",
 	"A see-through panel works: its keys and clicks on its place still act. The chat shows whole while you type.")
 local panelSliders = { ui_ = {}, photo_ = {}, game_ = {} }
+-- The page's own switch lives in a block: the main chunk is at Lua's 200 locals.
 do
-local FADE_NAMES = { T("всегда видна", "always shown"), T("исчезает, видна в бою и под мышью", "fades, shows in a fight and under the mouse"),
-	T("исчезает, видна только в бою", "fades, shows in a fight only"), T("исчезает, видна только под мышью", "fades, shows under the mouse only"),
-	T("всегда скрыта", "always hidden") }
 local panelMode = "ui_"
 local modeNote = panelPanels:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 modeNote:SetPoint("TOPLEFT", 490, -74)
@@ -2791,6 +2789,10 @@ end)
 Button(panelPanels, T("Исчезающие", "Fading"), 328, -70, 150, function()
 	ShowPanelMode("game_")
 end)
+do
+local FADE_NAMES = { T("всегда видна", "always shown"), T("исчезает, видна в бою и под мышью", "fades, shows in a fight and under the mouse"),
+	T("исчезает, видна только в бою", "fades, shows in a fight only"), T("исчезает, видна только под мышью", "fades, shows under the mouse only"),
+	T("всегда скрыта", "always hidden") }
 for mode in pairs(panelSliders) do
 	for i, g in ipairs(HIDE_GROUPS) do
 		local x, y = i <= 5 and 20 or 340, -120 - ((i - 1) % 5) * 48
@@ -2838,6 +2840,7 @@ Button(panelPanels, T("Показать все панели", "Show all panels")
 	ApplyHide()
 	Refresh()
 end)
+end
 
 
 page:SetScript("OnShow", function()
