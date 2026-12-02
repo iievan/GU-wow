@@ -668,10 +668,12 @@ end
 -- The frames see-through now, each with its cap. The game sets some alphas itself (the chat tabs fade, the party
 -- frames on range, the cast bar at every cast): a hook on SetAlpha puts such a frame back under its cap at once, so
 -- it never blinks. A frame the player keeps whole is never touched, only given back its alpha once.
+-- 02.12.2026: a Bartender4 bar with its own fade-out dropped to its fade alpha in one step in the middle of ours and
+-- blinked. Such a bar (hooked 2) is held at exactly our value, lower too.
 local hiddenFrames, hooked, reasserting = {}, {}, false
 local function KeepHidden(self, a)
 	local cap = hiddenFrames[self]
-	if cap and not reasserting and a and a > cap then
+	if cap and not reasserting and a and (a > cap or (hooked[self] == 2 and a ~= cap)) then
 		reasserting = true
 		self:SetAlpha(cap)
 		reasserting = false
@@ -721,7 +723,7 @@ local function PanelFade(dt, all)
 				if f and f.SetAlpha then
 					if a < 1 then
 						if not hooked[f] then
-							hooked[f] = true
+							hooked[f] = string.sub(name, 1, 3) == "BT4" and 2 or 1
 							hooksecurefunc(f, "SetAlpha", KeepHidden)
 						end
 						if hiddenFrames[f] ~= a then
