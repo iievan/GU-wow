@@ -3186,7 +3186,11 @@ for i, g in ipairs(HIDE_GROUPS) do
 	local dd = CreateFrame("Frame", "LegionGUCamDrop" .. i, fr, "UIDropDownMenuTemplate")
 	dd:SetPoint("TOPLEFT", x - 16, y - 12)
 	UIDropDownMenu_SetWidth(dd, 240)
+	-- The game calls this at once on creation, before the settings load: no DB yet, no list.
 	UIDropDownMenu_Initialize(dd, function(_, level)
+		if not DB then
+			return
+		end
 		for v, name in ipairs(CAM_NAMES) do
 			local info = UIDropDownMenu_CreateInfo()
 			info.text, info.checked = name, (DB["cam_" .. key] or 1) == v
@@ -3200,6 +3204,9 @@ for i, g in ipairs(HIDE_GROUPS) do
 		end
 	end)
 	widgets["LegionGUCamDrop" .. i] = { Refresh = function()
+		if not DB then
+			return
+		end
 		UIDropDownMenu_SetText(dd, CAM_NAMES[DB["cam_" .. key] or 1])
 		SpeedShow()
 	end }
