@@ -57,7 +57,10 @@ local DEFAULTS = {
 	-- 27.11.2026: the night's own dials, 50 for the moon tint and the mist is the look before them.
 	moonTint = 50, nightStars = 30, nightMist = 50, fireFlicker = 30, nightEye = 20,
 	-- 02.12.2026: the play camera, off until the player turns it on; its framing starts as the photo camera's.
-	playCam = false, playCamBlur = true, playCamBars = false, playCamFade = false, pcShift = 50, pcTilt = 0, pcFar = true,
+	playCam = false, playCamBlur = true, playCamBars = false, pcShift = 50, pcTilt = 0, pcFar = true,
+	-- 02.12.2026: how fast the play camera's panels fade, 50 half a second (see PanelFade). Each panel's own way
+	-- under the play camera is cam_<panel>, 1 as in plain play when unset.
+	camFadeSpeed = 50,
 }
 -- 1.7.3: how much of each panel shows, 100 whole, 0 gone: ui_ in plain play, photo_ in photo mode, game_ in the
 -- play photo mode (1.7.6), where only the chat stays by default.
@@ -612,19 +615,18 @@ end
 -- the player types in the chat, points at the panel or fights (the fight panels).
 local function PanelAlpha(g)
 	local key = g[1]
-	-- The play camera (02.12.2026) may fade the panels the same way, to the same game_ dials.
-	local fade = game or (DB.playCam and DB.playCamFade)
 	-- The play photo mode (2.0): a panel under 90 rests hidden while nothing happens and comes up whole in a fight,
 	-- under the mouse or, the chat, while the player types. Each panel on its own; one at 90 and up keeps its dial.
-	if fade and not photo then
-		local m = FadeMode(key)
+	-- The play camera (02.12.2026) has its own choice per panel, cam_: 1 is the plain play dial, 2 to 5 as fade_.
+	local m = not photo and (game and FadeMode(key) or (DB.playCam and (DB["cam_" .. key] or 1)))
+	if m and (game or m > 1) then
 		if m == 1 or (key == "chat" and (chatTyping or (ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow())))
 			or ((m == 2 or m == 3) and InCombatLockdown()) or ((m == 2 or m == 4) and MouseOver(g[3])) then
 			return 1
 		end
 		return 0
 	end
-	local a = ((photo and DB["photo_" .. key]) or (fade and DB["game_" .. key]) or DB["ui_" .. key] or 100) / 100
+	local a = ((photo and DB["photo_" .. key]) or DB["ui_" .. key] or 100) / 100
 	if a >= 1 then
 		return 1
 	end
@@ -682,7 +684,9 @@ local function PanelFade(dt, all)
 		elseif a < goal then
 			a = math.min(goal, a + dt * FADE_IN)
 		elseif a > goal then
-			a = math.max(goal, a - dt * (((game or (DB.playCam and DB.playCamFade)) and not photo) and FADE_IDLE or FADE_OUT))
+			-- The play camera fades at the player's speed: 50 is half a second, 0 three seconds, 100 a twelfth.
+			a = math.max(goal, a - dt * ((DB.playCam and not game and not photo) and 2 * 6 ^ (((DB.camFadeSpeed or 50) - 50) / 50)
+				or (game and not photo) and FADE_IDLE or FADE_OUT))
 		end
 		if all or a ~= panelNow[key] then
 			panelNow[key] = a
@@ -2901,6 +2905,15 @@ local function PcInit()
 		DB.pcShift, DB.pcTilt, DB.pcFar = DB.camShift or 50, DB.camTilt or 0, DB.camFar ~= false
 	end
 	DB.camModes = DB.camModes or {}
+	-- The first build's single tick «the panels fade» becomes each panel's own way, from the «Fading» tab.
+	if DB.playCamFade ~= nil then
+		for _, g in ipairs(HIDE_GROUPS) do
+			if DB.playCamFade and DB["cam_" .. g[1]] == nil then
+				DB["cam_" .. g[1]] = FadeMode(g[1])
+			end
+		end
+		DB.playCamFade = nil
+	end
 end
 -- Photo mode has the camera to itself: release gives the game its own values back before photo mode saves them,
 -- and the play camera comes on again when photo mode ends (see Photo).
@@ -2961,7 +2974,12 @@ function GUWOW_PlayCamMode(i)
 	-- A mode is the whole look of the play camera: the framing, the blur, the bars and the panels.
 	DB.camMode = i
 	DB.pcShift, DB.pcTilt, DB.pcFar = m.shift, m.tilt, m.far
-	DB.playCamBlur, DB.playCamBars, DB.playCamFade = m.blur, m.bars, m.fade
+	DB.playCamBlur, DB.playCamBars = m.blur, m.bars
+	-- The panels of a mode (since the camera setup): each panel's way and the fade speed.
+	for _, g in ipairs(HIDE_GROUPS) do
+		DB["cam_" .. g[1]] = m.cam and m.cam[g[1]] or (m.fade and FadeMode(g[1])) or 1
+	end
+	DB.camFadeSpeed = m.speed or 50
 	DB.playCam = true
 	PcChanged()
 	Refresh()
@@ -2999,14 +3017,14 @@ Check(pageCam, "pcFar", T("Камера дальше обычного", "The cam
 Header(pageCam, T("Что ещё действует в игре", "What else works in play"), 16, -194)
 Check(pageCam, "playCamBlur", T("Размытие фона как в фоторежиме", "The background blur as in photo mode"), 16, -214, PcChanged)
 Check(pageCam, "playCamBars", T("Кинорамка вместе с размытием", "The cinema bars with the blur"), 336, -214, PcChanged)
-Check(pageCam, "playCamFade", T("Панели исчезают, пока ничего не происходит", "The panels fade while nothing happens"), 16, -240, PcChanged)
+pageCam.setup = Button(pageCam, T("Настройка камеры", "Camera setup"), 16, -244, 250, nil)
 do
 local note = pageCam:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-note:SetPoint("TOPLEFT", 16, -270)
+note:SetPoint("TOPLEFT", 16, -274)
 note:SetWidth(700)
 note:SetJustifyH("LEFT")
-note:SetText(T("Без галочки панели видны как обычно. С галочкой они исчезают за полсекунду, как в игровом фоторежиме. Какая панель исчезает и когда появляется, выбирается на странице «Панели», кнопка «Исчезающие». Сила размытия общая с фоторежимом.",
-	"Unticked, the panels show as usual. Ticked, they fade in half a second, as in the play photo mode. Which panel fades and when it comes up is chosen on the «Panels» page, the «Fading» button. The blur strength is shared with photo mode."))
+note:SetText(T("Настройка камеры закрывает меню и показывает обычную игру с одним окном: положение героя, панели и скорость их исчезания. Там же режим сохраняется под своим названием. Сила размытия общая с фоторежимом.",
+	"The camera setup closes the menu and shows the normal game with one window: the hero's place, the panels and how fast they fade. The mode is saved under its name there too. The blur strength is shared with photo mode."))
 end
 
 -- The modes: the arrows walk through them, the box holds the name to save under, apply or delete.
@@ -3050,20 +3068,15 @@ local function FindMode(name)
 	end
 end
 local function ModeNow(name)
+	local cam = {}
+	for _, g in ipairs(HIDE_GROUPS) do
+		cam[g[1]] = DB["cam_" .. g[1]] or 1
+	end
 	return { name = name, shift = DB.pcShift, tilt = DB.pcTilt, far = DB.pcFar and true or false,
-		blur = DB.playCamBlur and true or false, bars = DB.playCamBars and true or false, fade = DB.playCamFade and true or false }
+		blur = DB.playCamBlur and true or false, bars = DB.playCamBars and true or false, cam = cam, speed = DB.camFadeSpeed or 50 }
 end
-for _, d in ipairs({ -1, 1 }) do
-	Button(pageCam, d < 0 and "<" or ">", d < 0 and 16 or 208, -336, 30, function()
-		modeBox:ClearFocus()
-		if #DB.camModes > 0 then
-			ShowMode((modeIndex - 1 + d) % #DB.camModes + 1)
-		end
-	end)
-end
-Button(pageCam, T("Сохранить", "Save"), 244, -336, 110, function()
-	modeBox:ClearFocus()
-	local name = ModeName()
+-- Saving under a name, from the page and from the camera setup: the same name asks before overwriting.
+local function SaveMode(name)
 	if name == "" then
 		name = T("Режим ", "Mode ") .. (#DB.camModes + 1)
 	end
@@ -3083,6 +3096,18 @@ Button(pageCam, T("Сохранить", "Save"), 244, -336, 110, function()
 		ShowMode(#DB.camModes)
 		Say(T("режим «", "mode «") .. name .. T("» сохранён под номером ", "» saved as number ") .. #DB.camModes .. ".")
 	end
+end
+for _, d in ipairs({ -1, 1 }) do
+	Button(pageCam, d < 0 and "<" or ">", d < 0 and 16 or 208, -336, 30, function()
+		modeBox:ClearFocus()
+		if #DB.camModes > 0 then
+			ShowMode((modeIndex - 1 + d) % #DB.camModes + 1)
+		end
+	end)
+end
+Button(pageCam, T("Сохранить", "Save"), 244, -336, 110, function()
+	modeBox:ClearFocus()
+	SaveMode(ModeName())
 end)
 Button(pageCam, T("Включить", "Use"), 360, -336, 110, function()
 	modeBox:ClearFocus()
@@ -3116,6 +3141,114 @@ note:SetJustifyH("LEFT")
 note:SetText(T("Режим хранит всё, что выше: положение героя, наклон, дальность, размытие, кинорамку и панели. Клавиши «Игровая камера: вкл/выкл» и «Игровая камера: следующий режим» назначаются в меню игры → Назначение клавиш → GUWOW. Команды чата: /gu cam включает и выключает, /gu cam 2 включает режим номер 2.",
 	"A mode keeps all of the above: the hero's place, the tilt, the distance, the blur, the cinema bars and the panels. The keys «Play camera: on/off» and «Play camera: the next mode» are set in the game menu → Key Bindings → GUWOW. Chat: /gu cam toggles, /gu cam 2 uses mode number 2."))
 end
+
+-- The camera setup (02.12.2026): the menu closes and the normal game shows with one window over it, the hero's place,
+-- each panel's way and the fade speed, all applied at once. «Save» asks the name, «Leave» closes the window.
+-- A function, not a do block: its locals then do not count against the main chunk's 200.
+;(function()
+local CAM_NAMES = { T("как в обычной игре", "as in plain play"), T("исчезает, видна в бою и под мышью", "fades, shows in a fight and under the mouse"),
+	T("исчезает, видна только в бою", "fades, shows in a fight only"), T("исчезает, видна только под мышью", "fades, shows under the mouse only"),
+	T("всегда скрыта", "always hidden") }
+local fr = CreateFrame("Frame", "LegionGUCamSetup", UIParent)
+fr:SetWidth(600)
+fr:SetHeight(470)
+fr:SetPoint("TOP", 0, -60)
+fr:SetFrameStrata("DIALOG")
+fr:SetMovable(true)
+fr:EnableMouse(true)
+fr:RegisterForDrag("LeftButton")
+fr:SetScript("OnDragStart", fr.StartMoving)
+fr:SetScript("OnDragStop", fr.StopMovingOrSizing)
+fr:Hide()
+table.insert(UISpecialFrames, "LegionGUCamSetup")
+local back = fr:CreateTexture(nil, "BACKGROUND")
+back:SetAllPoints(fr)
+if back.SetColorTexture then back:SetColorTexture(0, 0, 0, 0.8) else back:SetTexture(0, 0, 0, 0.8) end
+Header(fr, T("Настройка камеры", "Camera setup"), 16, -12)
+Slider(fr, "pcShift", T("Герой: левее или правее", "The hero: left or right"), 22, -50, nil, nil, nil, nil, function() GUWOW_PlayCamApply() end)
+Slider(fr, "pcTilt", T("Наклон: больше неба", "Tilt: more sky"), 316, -50, nil, nil, nil, nil, function() GUWOW_PlayCamApply() end)
+Header(fr, T("Панели", "Panels"), 16, -88)
+local speed = Slider(fr, "camFadeSpeed", T("Скорость исчезания", "Fade speed"), 22, -346, nil, nil, nil,
+	T("50 — полсекунды, 0 — три секунды, 100 — мгновенно", "50 is half a second, 0 three seconds, 100 at once"))
+local function SpeedShow()
+	local any = false
+	for _, g in ipairs(HIDE_GROUPS) do
+		any = any or (DB["cam_" .. g[1]] or 1) > 1
+	end
+	if any then speed:Show() else speed:Hide() end
+end
+for i, g in ipairs(HIDE_GROUPS) do
+	local key = g[1]
+	local x, y = i <= 5 and 16 or 300, -112 - ((i - 1) % 5) * 44
+	local label = fr:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	label:SetPoint("TOPLEFT", x, y)
+	label:SetText(g[2])
+	local dd = CreateFrame("Frame", "LegionGUCamDrop" .. i, fr, "UIDropDownMenuTemplate")
+	dd:SetPoint("TOPLEFT", x - 16, y - 12)
+	UIDropDownMenu_SetWidth(dd, 240)
+	UIDropDownMenu_Initialize(dd, function(_, level)
+		for v, name in ipairs(CAM_NAMES) do
+			local info = UIDropDownMenu_CreateInfo()
+			info.text, info.checked = name, (DB["cam_" .. key] or 1) == v
+			info.func = function()
+				DB["cam_" .. key] = v
+				UIDropDownMenu_SetText(dd, name)
+				PanelGoals()
+				SpeedShow()
+			end
+			UIDropDownMenu_AddButton(info, level)
+		end
+	end)
+	widgets["LegionGUCamDrop" .. i] = { Refresh = function()
+		UIDropDownMenu_SetText(dd, CAM_NAMES[DB["cam_" .. key] or 1])
+		SpeedShow()
+	end }
+end
+-- «Save»: a row with the name appears, the name of the mode in use is already typed.
+local saveRow = CreateFrame("Frame", nil, fr)
+saveRow:SetPoint("TOPLEFT", 16, -430)
+saveRow:SetWidth(400)
+saveRow:SetHeight(24)
+saveRow:Hide()
+local nameBox = CreateFrame("EditBox", "LegionGUCamSetupName", saveRow, "InputBoxTemplate")
+nameBox:SetPoint("LEFT", 8, 0)
+nameBox:SetWidth(200)
+nameBox:SetHeight(22)
+nameBox:SetAutoFocus(false)
+nameBox:SetMaxLetters(24)
+nameBox:SetScript("OnEscapePressed", nameBox.ClearFocus)
+nameBox:SetScript("OnHide", nameBox.ClearFocus)
+local function SaveTyped()
+	nameBox:ClearFocus()
+	SaveMode((string.gsub(string.gsub(nameBox:GetText() or "", "|", ""), "^%s*(.-)%s*$", "%1")))
+	saveRow:Hide()
+end
+nameBox:SetScript("OnEnterPressed", SaveTyped)
+Button(saveRow, T("Сохранить", "Save"), 220, -1, 110, SaveTyped)
+Button(fr, T("Сохранить", "Save"), 280, -392, 130, function()
+	local m = DB.camModes[DB.camMode or 0]
+	nameBox:SetText(m and m.name or T("Режим ", "Mode ") .. (#DB.camModes + 1))
+	saveRow:Show()
+	nameBox:SetFocus()
+	nameBox:HighlightText()
+end)
+Button(fr, T("Выйти из настройки", "Leave the setup"), 430, -392, 156, function()
+	fr:Hide()
+end)
+pageCam.setup:SetScript("OnClick", function()
+	CloseOptions()
+	if not InCombatLockdown() and CloseAllWindows then
+		CloseAllWindows()
+	end
+	if not DB.playCam then
+		DB.playCam = true
+		PcChanged()
+	end
+	saveRow:Hide()
+	fr:Show()
+	Refresh()
+end)
+end)()
 
 pageCam:SetScript("OnShow", function()
 	GrowOptions()
