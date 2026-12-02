@@ -5,7 +5,7 @@
 -- magenta (the signature); each value 0..63 takes two cells, high bits first; the last two are the checksum.
 -- Besides the settings the strip carries what only the game knows: the time of day, indoors, flying, photo mode.
 
-local VERSION = "2.0.6-beta"
+local VERSION = "2.0.7-beta"
 local CELL = 4
 local CELLS = 103
 
@@ -1473,8 +1473,8 @@ end
 -- Yes or no before a change that replaces or deletes something. The action runs only on «Accept».
 -- What is new, once after an update.
 StaticPopupDialogs["GUWOW_NEWS"] = {
-	text = T("Graphic Update.. Wow! обновлён: 2.0.6 «Лунная ночь».\n\nНочь в лунном свете: красные цвета больше не уходят в фиолетовый.\n\nНа странице «Ночь» пять новых ползунков: лунный оттенок, звёзды и луна, лунная дымка, живое пламя, ночное зрение.\n\nРазмытие мягче, свечение огней не отстаёт от камеры.\n\nМеню: /gu или кнопка у миникарты.",
-		"Graphic Update.. Wow! is updated: 2.0.6 “Moonlit Night”.\n\nThe night in moonlight: reds no longer turn purple.\n\nFive new sliders on the Night page: moon tint, stars and moon, moonlit mist, living flame, night vision.\n\nSofter blur, and the lights' glow keeps up with the camera.\n\nMenu: /gu or the minimap button."),
+	text = T("Graphic Update.. Wow! обновлён: 2.0.7 «Игровая камера».\n\nКадр как в фоторежиме теперь и в обычной игре: герой сбоку, больше неба, размытие фона. Режимы камеры сохраняются под своим названием.\n\nКнопка «Настройка камеры» показывает обычную игру с одним окном, где всё настраивается на глазах.\n\nПанели исчезают плавно за полсекунды. Для каждой можно выбрать, когда она появляется: в бою, под мышью или никогда.\n\nМеню: /gu или кнопка у миникарты.",
+		"Graphic Update.. Wow! is updated: 2.0.7 “Play Camera”.\n\nThe photo mode framing now in plain play: the hero to the side, more sky, the background blur. Camera modes are saved by name.\n\nThe «Camera setup» button shows the plain game with one window, where everything is set before your eyes.\n\nPanels fade smoothly in half a second. For each you pick when it shows: in a fight, under the mouse or never.\n\nMenu: /gu or the minimap button."),
 	button1 = OKAY or "OK",
 	timeout = 0,
 	whileDead = 1,

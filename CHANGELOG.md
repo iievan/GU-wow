@@ -1,5 +1,31 @@
 # Graphic Update.. Wow! (в разработке GU-WOW): история версий / Version history
 
+## 2.0.7-beta-lite «Игровая камера» / "Play Camera"
+
+### Русский
+
+**Новое**
+- Страница «Игровая камера». Кадр фоторежима работает в обычной игре: герой сдвинут в кадре, камера наклонена и отодвинута, по желанию размытие фона и кинорамка.
+- Режимы камеры с названием, до 10. Переключаются клавишами «Игровая камера: вкл/выкл» и «следующий режим», командами `/gu cam` и `/gu cam N`.
+- Кнопка «Настройка камеры». Меню закрывается, остаётся обычная игра и одно окно: положение героя, поведение каждой панели, скорость исчезания, сохранение режима.
+- Все панели исчезают и появляются плавно за полсекунды. На странице «Панели» кнопка «Исчезающие»: для каждой панели можно выбрать, видна ли она всегда, в бою, под мышью или скрыта совсем.
+
+**Исправлено**
+- Панели Bartender4 не исчезают из-под мыши, по их кнопкам можно попасть.
+- Панели Bartender4 со своим затуханием больше не мерцают.
+
+### English
+
+**New**
+- The Play camera page. The photo mode framing works in plain play: the hero shifted in the frame, the camera tilted and pulled back, the background blur and the cinema bars if you like.
+- Named camera modes, up to 10. Switched with the "Play camera: on/off" and "next mode" keys, and with `/gu cam` and `/gu cam N`.
+- The Camera setup button. The menu closes, the plain game stays with one window: the hero's place, each panel's behaviour, the fade speed, saving the mode.
+- Every panel fades out and in smoothly in half a second. The Panels page has a Fading button: for each panel pick whether it is always shown, shows in a fight, under the mouse, or stays hidden.
+
+**Fixed**
+- Bartender4 bars no longer fade from under the mouse, their buttons can be clicked.
+- Bartender4 bars with their own fade no longer blink.
+
 ## 2.0.6-beta-lite «Лунная ночь» / "Moonlit Night"
 
 ### Русский
