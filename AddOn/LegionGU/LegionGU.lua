@@ -597,19 +597,45 @@ local function FadeMode(key)
 	return DB["fade_" .. key] or ((DB["game_" .. key] or 100) >= 90 and 1 or 2)
 end
 -- A group's frames under the mouse: the frame's own rectangle, so a see-through panel still answers.
-local function MouseOver(names)
+-- 02.12.2026: the Bartender4 bars hid under the mouse and gave no click. The rectangle now has a margin, the frame
+-- the game itself puts under the mouse counts with all its parents, and a panel stays a second after the mouse left.
+local MouseOver
+do
+local PAD = 24
+local lastOver = {}
+local function Over(names)
 	local cx, cy = GetCursorPosition()
 	for _, n in ipairs(names) do
 		local f = _G[n]
 		if f and f.IsVisible and f:IsVisible() and f:GetLeft() then
 			local s = f:GetEffectiveScale()
 			local x, y = cx / s, cy / s
-			if x >= f:GetLeft() and x <= f:GetRight() and y >= f:GetBottom() and y <= f:GetTop() then
+			if x >= f:GetLeft() - PAD and x <= f:GetRight() + PAD and y >= f:GetBottom() - PAD and y <= f:GetTop() + PAD then
 				return true
 			end
 		end
 	end
+	local focus = GetMouseFocus and GetMouseFocus()
+	while focus and focus ~= UIParent and focus ~= WorldFrame do
+		local name = focus.GetName and focus:GetName()
+		if name then
+			for _, n in ipairs(names) do
+				if name == n then
+					return true
+				end
+			end
+		end
+		focus = focus.GetParent and focus:GetParent()
+	end
 	return false
+end
+function MouseOver(names)
+	if Over(names) then
+		lastOver[names] = GetTime()
+		return true
+	end
+	return GetTime() - (lastOver[names] or -10) < 1
+end
 end
 -- How much of a group shows now, 0..1: its dial in plain play, in photo mode or in the play photo mode, whole when
 -- the player types in the chat, points at the panel or fights (the fight panels).
