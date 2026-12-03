@@ -2804,13 +2804,17 @@ namespace LegionGUNights
 		float z = Yards(u);
 		// Indoors (the game's word) the room keeps its own curve; the sky and what lies beyond INDOOR_REACH (the street
 		// through a door or a window) get the night outside from texel 7. Before, the street seen from a tavern had none.
+		// Indoors by the eased share (texel 9), not the game's bit: by the bit the mist and the night near the hero
+		// switched in one frame, and under trees the land jumped (04.12).
 		float4 n7o = tex2Dfetch(FogCur, int2(7, 0));
-		float outside = LegionGUState(2u) ? (sky ? 1.0 : smoothstep(0.6 * INDOOR_REACH, INDOOR_REACH, z)) : 1.0;
-		if (LegionGUState(2u) && outside > 0.0)
+		float inE = tex2Dfetch(FogCur, int2(9, 0)).x;
+		float farOut = sky ? 1.0 : smoothstep(0.6 * INDOOR_REACH, INDOOR_REACH, z);
+		float outside = lerp(1.0, farOut, inE);
+		if (inE > 0.0 && farOut > 0.0)
 		{
 			float mOut = exp2(n7o.z * log2(NIGHT_M100) + n7o.w * log2(NIGHT_DEEP));
-			m = lerp(m, min(m, lerp(1.0, mOut, keepUI)), outside);
-			s = lerp(s, max(s, n7o.z * keepUI), outside);
+			m = lerp(m, min(m, lerp(1.0, mOut, keepUI)), farOut * inE);
+			s = lerp(s, max(s, n7o.z * keepUI), farOut * inE);
 		}
 		float skyLum = tex2Dfetch(FogCur, int2(6, 0)).x;
 		float h = sky ? NightLitSky(v, skyLum) : NightLit(v, ambient);

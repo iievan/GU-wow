@@ -3412,11 +3412,12 @@ namespace LegionGU
 		return LegionGUValue(LEGIONGU_CTL_AO, AOStrength) * 0.01;
 	}
 
-	// Wet ground: switched on, overcast (fog state texel 5) and not indoors.
+	// Wet ground: switched on, overcast (fog state texel 5) and not indoors, by the eased indoor share (texel 7): by the
+	// game's bit it switched in one frame, and the whole ground jumped (04.12).
 	float SurfWet()
 	{
-		bool on = LegionGUPanel() ? LegionGUState(16u) && !LegionGUState(2u) : WetGround;
-		return on ? smoothstep(0.1, 0.5, tex2Dfetch(FogCur, int2(5, 0)).x) : 0.0;
+		bool on = LegionGUPanel() ? LegionGUState(16u) : WetGround;
+		return on ? smoothstep(0.1, 0.5, tex2Dfetch(FogCur, int2(5, 0)).x) * (1.0 - tex2Dfetch(FogCur, int2(7, 0)).x) : 0.0;
 	}
 
 	float SurfGI()

@@ -402,9 +402,21 @@ end
 local lastState, lastTime, lastFacing
 -- The shader holds its state while the map is open, so the effects come back with the first frame of the world after
 -- it. A pause after the map read on screen as a flicker of the bare game on every look at the map (2.0).
-local function GameState()
+-- Indoors counts once the game has said so for INDOOR_HOLD seconds (04.12.2026): under thick trees the game flips
+-- IsIndoors() twice a second, and the wet ground and the night near the hero jumped with it.
+local GameState = (function()
+local INDOOR_HOLD = 1.5
+local indoorOn, indoorRaw, indoorAt = false, false, 0
+return function()
 	local s = 1
-	if IsIndoors and IsIndoors() then
+	local raw = IsIndoors and IsIndoors() and true or false
+	if raw ~= indoorRaw then
+		indoorRaw, indoorAt = raw, GetTime()
+	end
+	if raw ~= indoorOn and GetTime() - indoorAt >= INDOOR_HOLD then
+		indoorOn = raw
+	end
+	if indoorOn then
 		s = s + 2
 	end
 	if IsFlying and IsFlying() then
@@ -427,6 +439,7 @@ local function GameState()
 	return s, math.floor(((h or 12) + (m or 0) / 60) * 63 / 24 + 0.5) % 64,
 		math.floor((f or 0) * 63 / (2 * math.pi) + 0.5) % 64
 end
+end)()
 
 local function Code(v)
 	return math.floor(v * 63 / 100 + 0.5)
