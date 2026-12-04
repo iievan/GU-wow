@@ -13,6 +13,8 @@
 **Исправлено**
 - Панели Bartender4 не исчезают из-под мыши, по их кнопкам можно попасть.
 - Панели Bartender4 со своим затуханием больше не мерцают.
+- Исправлено 04.12. Ночью под деревьями земля больше не мигает по яркости.
+- Исправлено 04.12. Ночью картинка больше не темнеет резко, когда чуть поднимаешь камеру, и не светлеет, когда смотришь в землю.
 
 ### English
 
@@ -25,6 +27,8 @@
 **Fixed**
 - Bartender4 bars no longer fade from under the mouse, their buttons can be clicked.
 - Bartender4 bars with their own fade no longer blink.
+- Fixed 04.12. At night the ground under trees no longer flickers in brightness.
+- Fixed 04.12. At night the picture no longer goes sharply dark when the camera tilts up a little, nor light when it looks at the ground.
 
 ## 2.0.6-beta-lite «Лунная ночь» / "Moonlit Night"
 
