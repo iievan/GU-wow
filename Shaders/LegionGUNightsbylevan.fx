@@ -2031,8 +2031,12 @@ namespace LegionGUNights
 		float2 g = float2(0.10 + 0.80 * uv.x, 0.05 + 0.70 * uv.y);
 		float3 c = max(tex2Dlod(ColorPoint, float4(g, 0.0, 0.0)).rgb, 1.0 / 255.0);
 		float l = log2(max(dot(c, LUMA601), 1.0 / 255.0));
-		bool sky = IsSky(DepthU(RawDepth(g), EffectiveReversed(depthPrev.w)));
-		a = sky ? float4(l, 1.0, 0.0, 0.0) : float4(0.0, 0.0, l, 1.0);
+		float u = DepthU(RawDepth(g), EffectiveReversed(depthPrev.w));
+		bool sky = IsSky(u);
+		// The ambient is the land nearer than NIGHT_FAR_FROM only (04.12): the far land is fog colour, and with it in the
+		// grid the ambient rose as the camera tilted up, so the same ground went light looking down and dark looking up.
+		float near = !sky && Yards(u) < NIGHT_FAR_FROM ? 1.0 : 0.0;
+		a = sky ? float4(l, 1.0, 0.0, 0.0) : float4(0.0, 0.0, l * near, near);
 		b = float4(sky ? log2(c) : float3(0.0, 0.0, 0.0), dot(tex2Dlod(L2, float4(g, 0.0, 0.0)).rgb, LUMA601));
 	}
 
@@ -2053,13 +2057,23 @@ namespace LegionGUNights
 		float4 gb = tex2Dlod(NightGridB, float4(0.5, 0.5, 0.0, 5.0));
 		float conf = present ? smoothstep(NIGHT_SKY_LO, NIGHT_SKY_HI, ga.y) : 0.0;
 		bool landOk = present && ga.w >= NIGHT_LAND_MIN;
+		// The ambient holds while too little near land is in view (04.12): with the addon landOk is set below anyway, and
+		// with no land in the grid the ambient read 1, the brightest, and the whole night went dark.
+		bool ambOk = landOk;
 		float skyL = exp2(ga.x / max(ga.y, 1e-4));
 		float3 skyC = exp2(gb.rgb / max(ga.y, 1e-4));
 		float cold = skyC.b / max(max(skyC.r, skyC.g), 1e-4);
 		float ambient = exp2(ga.z / max(ga.w, 1e-4));
 		float lights = seeded ? lerp(tex2Dfetch(FogPrev, int2(6, 0)).w, gb.a, Rate(dt, LIGHT_TOTAL_TIME)) : gb.a;
 		if (texel == 6)
-			return float4(skyL, cold, ga.y, lights);
+		{
+			// The sky luminance for the curve is eased like the ambient and holds while no sky is in view (04.12): taken
+			// per frame, it read 1 with no sky and jumped with the first few sky taps of a slight tilt.
+			float prevSky = tex2Dfetch(FogPrev, int2(6, 0)).x;
+			bool skyOk = present && ga.y >= NIGHT_SKY_LO;
+			float skyE = skyOk ? (seeded && prevSky > 0.0 ? lerp(prevSky, skyL, Rate(dt, AMBIENT_TIME)) : skyL) : (prevSky > 0.0 ? prevSky : skyL);
+			return float4(skyE, cold, ga.y, lights);
+		}
 		if (texel == 8)
 		{
 			// The moon (see MoonCellPS): the brightest sky cell, if it is MOON_CONTRAST times the sky and small (at most
@@ -2146,8 +2160,8 @@ namespace LegionGUNights
 		land = land > 0.999 ? 1.0 : (land < 0.001 ? 0.0 : land);
 		if (texel == 5 || texel == 7)
 		{
-			float a = landOk ? ambient : prev5.x;
-			a = (seeded && landOk) ? lerp(prev5.x, a, Rate(dt, AMBIENT_TIME)) : a;
+			float a = ambOk ? ambient : prev5.x;
+			a = (seeded && ambOk) ? lerp(prev5.x, a, Rate(dt, AMBIENT_TIME)) : a;
 			float live = present ? land * depthState.x : 0.0;
 			float sNight = LegionGUValue(LEGIONGU_CTL_NIGHT, NightDarkness) * 0.01 * n * live;
 			float deep = LegionGUValue(LEGIONGU_CTL_NIGHT_DEPTH, NightDepth) * 0.01 * n * live;
