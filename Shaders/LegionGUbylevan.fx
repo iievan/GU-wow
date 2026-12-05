@@ -1507,7 +1507,8 @@ namespace LegionGU
 	// radians and the log distance ly, so the camera moves through it. The azimuth comes only in whole multiples, so
 	// the pattern has no seam when the facing wraps at south; the distance waves are a few per doubling, broad
 	// enough not to roll over the ground like the old «Движение тумана» did above 40. About -1..1.
-	static const float FOV_H = 2.0 * atan(0.57735 * ASPECT); // the horizontal field of view, radians, 60 degrees vertical assumed
+	// The horizontal field of view in radians, 60 degrees vertical assumed. A function: ReShade takes no call in a constant.
+	float FovH() { return 2.0 * atan(0.57735 * ASPECT); }
 	static const float PATCH_AMP = 0.6;   // «Клочья» 100: the fog swings between 0.4 and 1.6 of itself
 	static const float WIND_AMP = 0.15;   // «Ветер» 100 adds this much pattern, so the wind is seen without patches
 	static const float WIND_SPEED = 0.15; // radians of azimuth per second at «Ветер» 100: a screen in about 10 seconds
@@ -1533,7 +1534,7 @@ namespace LegionGU
 	static const float VALLEY_TOP = 0.35; // and high over it
 	float FogShape(float2 uv, float z, float2 pat, float3 vg)
 	{
-		float k = 1.0 + pat.x * FogPattern(pat.y - uv.x * FOV_H, log2(max(z, 1.0)));
+		float k = 1.0 + pat.x * FogPattern(pat.y - uv.x * FovH(), log2(max(z, 1.0)));
 		float h = max(z * ((1.0 - 2.0 * uv.y) - vg.x) + vg.y, 0.0);
 		return k * lerp(1.0, VALLEY_TOP + (VALLEY_LOW - VALLEY_TOP) * exp2(-h / VALLEY_H), vg.z);
 	}
@@ -2395,7 +2396,7 @@ namespace LegionGU
 		float b = max(qp / m.x, -MIST_DEEP);
 		float density = abs(b - a) > 1e-3 ? (exp(-a) - exp(-b)) / (b - a) : exp(-a);
 		// The patches and the wind, the same as the distance fog's (see FogPattern), so both layers drift together.
-		float tau = m.z * max(z - m.y, 0.0) * density * (1.0 + pat.x * FogPattern(pat.y - uv.x * FOV_H, log2(max(z, 1.0))));
+		float tau = m.z * max(z - m.y, 0.0) * density * (1.0 + pat.x * FogPattern(pat.y - uv.x * FovH(), log2(max(z, 1.0))));
 		return m.w * (1.0 - exp(-tau)) * (1.0 - sky) * ground.z;
 	}
 
