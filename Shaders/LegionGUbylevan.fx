@@ -1472,12 +1472,20 @@ namespace LegionGU
 	// «Дальность тумана» scales 1 / FogReach: the climb is distance / reach, so even steps of 1 / reach change
 	// the fog on every object by the same amount (bench: even steps under the canopy, where a log scale of the
 	// reach made the near end 9 times as sensitive as the far end). 50 keeps FogReach, 0 brings the wall
-	// 1.8 times nearer, 100 moves it 5 times farther. A multiplier, so at 50 the value stays exact. With the
-	// shipped 160 yards and density 60 the wall stands at 115 yards at 0, 206 at 50 and 1030 at 100.
+	// 1.8 times nearer. A multiplier, so at 50 the value stays exact. Above 50 the linear scale stopped at 5 times
+	// farther at 100, and at 100 the fog still felt close, with no range left at the far end (owner, 05.12.2026). So
+	// above 50 the wall moves as 2^(c x + d x^2): the same slope at 50, so the dial has no kink, and REACH_FAR
+	// doublings at 100. With the shipped 160 yards and density 60 the wall stands at 115 yards at 0, 206 at 50,
+	// 600 at 75, 2150 at 90 and 6600 at 100.
 	static const float REACH_STEP = 0.016;
+	static const float REACH_FAR = 5.0;
 	float FogNearness()
 	{
-		return 1.0 + REACH_STEP * (50.0 - LegionGUValue(LEGIONGU_CTL_REACH, FogDistance));
+		float x = LegionGUValue(LEGIONGU_CTL_REACH, FogDistance) - 50.0;
+		if (x <= 0.0)
+			return 1.0 - REACH_STEP * x;
+		float c = REACH_STEP / 0.6931472;
+		return exp2(-(c * x + (REACH_FAR - c * 50.0) * (1.0 / 2500.0) * x * x));
 	}
 
 	// The original's OutColor: desaturate, tint and darken the fog colour, each scaled by the dial. The dial
@@ -2288,6 +2296,7 @@ namespace LegionGU
 	static const float MIST_FAR = 40.0;       // yards: heights of points farther than this are scaled down (the plane is sure only near)
 	static const float NIGHT_HAZE_CUT = 0.6;  // share of the near haze taken away at night by the game's clock
 	static const float MIST_EYE = 4.0;        // plane units: the fixed height the line of sight starts from, about eye level
+	static const float MIST_CLUTTER = 3.0;    // plane units, about 2 yards: grass and mobs this high take the ground's mist
 	static const float2 MIST_HIGH = float2(30.0, 70.0); // camera height (plane units) where the mist fades out: from the air the land stays clear
 	static const float MIST_DEEP = 1.0;       // below the plane the density grows to e^MIST_DEEP and stops
 	static const float MIST_DENSITY = 0.015;  // per yard on the ground at 50 and 50: about 45% at 100 yards on flat land
@@ -2336,6 +2345,10 @@ namespace LegionGU
 		// eye height MIST_EYE, not at the camera: the camera orbits the character and rises as it tilts down, and the mist
 		// must not thicken and thin with every tilt.
 		float qp = min(z, MIST_FAR) * ((1.0 - 2.0 * uv.y) - ground.x + qc / max(z, 1e-3));
+		// Grass, a bush or a mob stands a yard or two over the ground and took less mist than the ground right behind
+		// it, so the meadow poked out of the mist like cut-outs (owner, 05.12.2026). Up to MIST_CLUTTER over the plane
+		// counts as the ground; higher land still thins the mist.
+		qp = qp > 0.0 ? max(qp - MIST_CLUTTER, 0.0) : qp;
 		float a = MIST_EYE / m.x;
 		float b = max(qp / m.x, -MIST_DEEP);
 		float density = abs(b - a) > 1e-3 ? (exp(-a) - exp(-b)) / (b - a) : exp(-a);

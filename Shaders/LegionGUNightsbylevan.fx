@@ -1817,12 +1817,17 @@ namespace LegionGUNights
 	// «Дальность тумана» scales 1 / FogReach: the climb is distance / reach, so even steps of 1 / reach change
 	// the fog on every object by the same amount (bench: even steps under the canopy, where a log scale of the
 	// reach made the near end 9 times as sensitive as the far end). 50 keeps FogReach, 0 brings the wall
-	// 1.8 times nearer, 100 moves it 5 times farther. A multiplier, so at 50 the value stays exact. With the
-	// shipped 160 yards and density 60 the wall stands at 115 yards at 0, 206 at 50 and 1030 at 100.
+	// 1.8 times nearer. A multiplier, so at 50 the value stays exact. Above 50 the wall moves as 2^(c x + d x^2),
+	// REACH_FAR doublings at 100, the same curve as LegionGUbylevan.fx (05.12.2026).
 	static const float REACH_STEP = 0.016;
+	static const float REACH_FAR = 5.0;
 	float FogNearness()
 	{
-		return 1.0 + REACH_STEP * (50.0 - FogDistance);
+		float x = FogDistance - 50.0;
+		if (x <= 0.0)
+			return 1.0 - REACH_STEP * x;
+		float c = REACH_STEP / 0.6931472;
+		return exp2(-(c * x + (REACH_FAR - c * 50.0) * (1.0 / 2500.0) * x * x));
 	}
 
 	// The original's OutColor: desaturate, tint and darken the fog colour, each scaled by the dial. The dial
