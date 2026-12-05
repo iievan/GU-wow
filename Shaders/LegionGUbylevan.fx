@@ -217,12 +217,14 @@
 #define LEGIONGU_CTL_GI 43       // the light bounced off nearby surfaces, 0 off (15.11.2026)
 #define LEGIONGU_CTL_MOON_TINT 44 // the moonlight tint, 50 the look of 27.11 (27.11.2026)
 #define LEGIONGU_CTL_STARS 45    // the stars and the moon against the darkened sky, 0 as the night curve leaves them
-#define LEGIONGU_CTL_FREE_46 46  // free: the moon halo and then the moon rays lived here, both removed (28.11.2026)
+#define LEGIONGU_CTL_FOG_MORNING 46 // «Утренний туман»: thicker fog at dawn and dusk, 0 off (05.12.2026)
 #define LEGIONGU_CTL_NIGHT_MIST 47 // the moonlit mist, 50 the old fixed half
 #define LEGIONGU_CTL_FLICKER 48  // the firelight flickers, 0 steady
 #define LEGIONGU_CTL_NIGHT_EYE 49 // night vision: soft dark corners and grain in the dark, 0 off
+#define LEGIONGU_CTL_FOG_VALLEY 50 // «Туман в долинах»: the far fog lies low, peaks stand over it, 0 off (05.12.2026)
+#define LEGIONGU_CTL_FOG_PATCHES 51 // «Клочья тумана»: uneven fog, thicker here, thinner there, 0 even (05.12.2026)
 #define LEGIONGU_CTL_CELL 4      // pixels per cell side
-#define LEGIONGU_CTL_CELLS 103   // black, white, the signature, two cells per setting, two for the checksum
+#define LEGIONGU_CTL_CELLS 107   // black, white, the signature, two cells per setting, two for the checksum
 #if __RENDERER__ < 0xa000
 // Direct3D 9 (1.12, 3.3.5): the addons lay a cell out as 3 interface units, and the screen is 768 units high
 // whatever its pixels, so a cell is BUFFER_HEIGHT / 256 pixels. The addons cannot know the pixels of a maximized
@@ -238,7 +240,7 @@
 #define LEGIONGU_NEED_PANEL 1
 #endif
 
-texture2D LegionGUCtlTex { Width = 50; Height = 1; Format = RGBA32F; };
+texture2D LegionGUCtlTex { Width = 52; Height = 1; Format = RGBA32F; };
 sampler2D LegionGUCtl { Texture = LegionGUCtlTex; MinFilter = POINT; MagFilter = POINT; MipFilter = POINT; };
 
 // The camera's motion this frame, shared between the effect files like the strip: xy = how far the picture
@@ -1488,6 +1490,54 @@ namespace LegionGU
 		return exp2(-(c * x + (REACH_FAR - c * 50.0) * (1.0 / 2500.0) * x * x));
 	}
 
+	// «Утренний туман» (05.12.2026): the fog and the ground mist thicken at dawn, clear by mid-morning and come back,
+	// weaker, at dusk. The share 0..1 of the extra fog by the game's clock, 0 without the clock.
+	float FogMorning()
+	{
+		if (!LegionGUState(1u))
+			return 0.0;
+		float h = LegionGUHour();
+		float dawn = saturate(1.0 - abs(h - 6.5) / 3.0);
+		float dusk = 0.5 * saturate(1.0 - abs(h - 20.0) / 2.0);
+		float s = max(dawn, dusk);
+		return LegionGUValue(LEGIONGU_CTL_FOG_MORNING, 0.0) * 0.01 * s * s * (3.0 - 2.0 * s);
+	}
+
+	// «Клочья тумана» and «Ветер» (05.12.2026): a slow pattern on the fog, anchored to the world by the azimuth A in
+	// radians and the log distance ly, so the camera moves through it. The azimuth comes only in whole multiples, so
+	// the pattern has no seam when the facing wraps at south; the distance waves are a few per doubling, broad
+	// enough not to roll over the ground like the old «Движение тумана» did above 40. About -1..1.
+	static const float FOV_H = 2.0 * atan(0.57735 * ASPECT); // the horizontal field of view, radians, 60 degrees vertical assumed
+	static const float PATCH_AMP = 0.6;   // «Клочья» 100: the fog swings between 0.4 and 1.6 of itself
+	static const float WIND_AMP = 0.15;   // «Ветер» 100 adds this much pattern, so the wind is seen without patches
+	static const float WIND_SPEED = 0.15; // radians of azimuth per second at «Ветер» 100: a screen in about 10 seconds
+	float FogPattern(float A, float ly)
+	{
+		return 0.6 * sin(6.0 * A + 2.1 * ly + 1.4 * sin(3.0 * A - 1.3 * ly)) + 0.4 * sin(11.0 * A - 3.7 * ly);
+	}
+
+	// x = the pattern's strength, y = its phase: the eased facing (texel 8) minus the wind's drift (texel 8 z).
+	float2 FogPat()
+	{
+		float4 f8 = tex2Dfetch(FogCur, int2(8, 0));
+		float k = PATCH_AMP * LegionGUValue(LEGIONGU_CTL_FOG_PATCHES, 0.0) * 0.01 + WIND_AMP * LegionGUValue(LEGIONGU_CTL_MIST_FLOW, 0.0) * 0.01;
+		return float2(k, atan2(f8.y, f8.x) - f8.z);
+	}
+
+	// «Туман в долинах» (05.12.2026): the distance fog grows toward the ground plane (texel 6) and thins above it, so
+	// a valley fills and the peaks stand out over it. h is the height over the plane in plane units (see MistAt),
+	// with the whole distance: the hills that matter are far. vg = (horizon, camera height, strength times the
+	// plane's confidence).
+	static const float VALLEY_H = 80.0;   // plane units, about 45 yards: the height where the extra fog halves
+	static const float VALLEY_LOW = 2.0;  // the fog at the plane at 100, times the plain fog
+	static const float VALLEY_TOP = 0.35; // and high over it
+	float FogShape(float2 uv, float z, float2 pat, float3 vg)
+	{
+		float k = 1.0 + pat.x * FogPattern(pat.y - uv.x * FOV_H, log2(max(z, 1.0)));
+		float h = max(z * ((1.0 - 2.0 * uv.y) - vg.x) + vg.y, 0.0);
+		return k * lerp(1.0, VALLEY_TOP + (VALLEY_LOW - VALLEY_TOP) * exp2(-h / VALLEY_H), vg.z);
+	}
+
 	// The original's OutColor: desaturate, tint and darken the fog colour, each scaled by the dial. The dial
 	// goes up to 1.67, so each share is clamped to 1 for any value in the preset.
 	float3 FogColourOut(float3 src, float t)
@@ -1522,12 +1572,12 @@ namespace LegionGU
 	// frames. The opacity comes in two layers that add up to that: x = the distance fog, the climb, in the fog
 	// colour, over y = the haze, h (1 - x), in the haze colour (see FogHazeColour). The haze is all
 	// of the fog at the camera and fades out of it with distance. Haze and sky shares are clamped to 1.
-	float2 FogAt(float2 uv, float reversed, float t, float haze0, float band)
+	float2 FogAt(float2 uv, float reversed, float t, float haze0, float band, float2 pat, float3 vg)
 	{
 		float u = DepthU(RawDepth(uv), reversed);
 		float sky = SkyShare(u);
 		float z = Yards(u);
-		float dist = FarCap(z * sqrt(t) / FogReach * FogNearness());
+		float dist = FarCap(z * sqrt(t) / FogReach * FogNearness() * FogShape(uv, z, pat, vg));
 		float r = saturate(z / HAZE_RAMP);
 		float haze = haze0 * (r * r * (3.0 - 2.0 * r)) * (1.0 - dist);
 		return float2(lerp(dist, max(saturate(FogSky * t), band), sky), haze * (1.0 - sky));
@@ -1608,13 +1658,16 @@ namespace LegionGU
 		float reversed = EffectiveReversed(depthState.w);
 		float haze0 = saturate(FogHaze * t) * lerp(1.0, FOG_HAZE_OPEN, view.x) * (1.0 - view.y);
 		float band = SkyBand(uv, view) * saturate(2.0 * t);
+		float2 pat = FogPat();
+		float4 ground = tex2Dfetch(FogCur, int2(6, 0));
+		float3 vg = float3(ground.x, 1.0 / max(ground.y, 1e-4), LegionGUValue(LEGIONGU_CTL_FOG_VALLEY, 0.0) * 0.01 * saturate(2.0 * ground.z));
 		float2 o = 0.45 * float2(BUFFER_RCP_WIDTH, BUFFER_RCP_HEIGHT);
 #if LEGIONGU_LITE
 		// Lite: two opposite corners instead of four, the edge on the sky stays soft at half the depth reads.
-		float2 a = 0.5 * (FogAt(uv - o, reversed, t, haze0, band) + FogAt(uv + o, reversed, t, haze0, band));
+		float2 a = 0.5 * (FogAt(uv - o, reversed, t, haze0, band, pat, vg) + FogAt(uv + o, reversed, t, haze0, band, pat, vg));
 #else
-		float2 a = 0.25 * (FogAt(uv + float2(-o.x, -o.y), reversed, t, haze0, band) + FogAt(uv + float2(o.x, -o.y), reversed, t, haze0, band)
-		                 + FogAt(uv + float2(-o.x, o.y), reversed, t, haze0, band) + FogAt(uv + float2(o.x, o.y), reversed, t, haze0, band));
+		float2 a = 0.25 * (FogAt(uv + float2(-o.x, -o.y), reversed, t, haze0, band, pat, vg) + FogAt(uv + float2(o.x, -o.y), reversed, t, haze0, band, pat, vg)
+		                 + FogAt(uv + float2(-o.x, o.y), reversed, t, haze0, band, pat, vg) + FogAt(uv + float2(o.x, o.y), reversed, t, haze0, band, pat, vg));
 #endif
 		a.x *= lerp(1.0, ENCL_FOG, view.y);
 		return a * depthState.x;
@@ -2068,7 +2121,11 @@ namespace LegionGU
 			float4 p8 = tex2Dfetch(FogPrev, int2(8, 0));
 			float2 v8 = seeded ? lerp(p8.xy, now8, Rate(dt, 0.4)) : now8;
 			float l8 = length(v8);
-			return float4(l8 > 1e-4 ? v8 / l8 : now8, 0.0, 1.0);
+			// z: how far «Ветер» has carried the fog pattern, radians of azimuth, summed here so a slider change
+			// alters the speed and never makes the pattern jump (05.12.2026).
+			float w8 = seeded ? p8.z + WIND_SPEED * LegionGUValue(LEGIONGU_CTL_MIST_FLOW, 0.0) * 0.01 * dt : 0.0;
+			w8 -= 6.2831853 * floor(w8 / 6.2831853);
+			return float4(l8 > 1e-4 ? v8 / l8 : now8, w8, 1.0);
 		}
 
 		// The frame's average; the far land weighted by distance and by the square of its brightness, so the
@@ -2313,26 +2370,11 @@ namespace LegionGU
 	static const float WEATHER_IMAGE_TINT = 0.5;
 	static const float WEATHER_SOFT = 0.1;    // contrast taken away around WEATHER_PIVOT
 	static const float WEATHER_PIVOT = 0.4;
+	// «Утренний туман» 100 at the peak of the dawn (see FogMorning).
+	static const float MORNING_FOG = 1.0;     // the fog dial doubles
+	static const float MORNING_MIST = 2.0;    // the ground mist lies three times as dense
 
-	uniform float GUTimerFog < source = "timer"; >;
-
-	// The drift of the mist («Движение тумана», 1.6.8): the optical depth breathes with a slow pattern anchored
-	// to the view direction and the distance, like the heat haze, so the drift stands in the world and the
-	// camera rides through it. Two waves at different speeds read as flow without any texture.
-	float MistFlow(float ax, float ly)
-	{
-		// Capped at 40 whatever the slider says (beta-1.0): above that the breathing turned into waves rolling
-		// over the ground, and the owner pinned the artefact to exactly this dial.
-		float flow = min(LegionGUValue(LEGIONGU_CTL_MIST_FLOW, 0.0), 40.0) * 0.01;
-		if (flow <= 0.0)
-			return 1.0;
-		float t = GUTimerFog * 0.001;
-		float w = sin(ly * 9.0 - t * 0.37 + sin(ax * 17.0 + t * 0.23) * 1.7)
-		        + 0.6 * sin(ly * 23.0 + t * 0.61 + ax * 31.0);
-		return 1.0 + flow * 0.45 * w * 0.625;
-	}
-
-	float MistAt(float2 uv, float reversed, float4 ground, float4 m, float flowScale)
+	float MistAt(float2 uv, float reversed, float4 ground, float4 m, float2 pat)
 	{
 		float u = DepthU(RawDepth(uv), reversed);
 		float sky = SkyShare(u);
@@ -2352,11 +2394,8 @@ namespace LegionGU
 		float a = MIST_EYE / m.x;
 		float b = max(qp / m.x, -MIST_DEEP);
 		float density = abs(b - a) > 1e-3 ? (exp(-a) - exp(-b)) / (b - a) : exp(-a);
-		// The drift is anchored to the eased facing (texel 8), not the raw strip value: the strip's 64 steps land
-		// a few times a second, and raw, every step tore the mist into visible chunks on a camera turn (1.7.1).
-		float2 f8 = tex2Dfetch(FogCur, int2(8, 0)).xy;
-		float ax = uv.x + atan2(f8.y, f8.x) / (2.0 * atan(0.57735 * ASPECT));
-		float tau = m.z * max(z - m.y, 0.0) * density * lerp(1.0, MistFlow(ax, log2(max(z, 1.0))), flowScale);
+		// The patches and the wind, the same as the distance fog's (see FogPattern), so both layers drift together.
+		float tau = m.z * max(z - m.y, 0.0) * density * (1.0 + pat.x * FogPattern(pat.y - uv.x * FOV_H, log2(max(z, 1.0))));
 		return m.w * (1.0 - exp(-tau)) * (1.0 - sky) * ground.z;
 	}
 
@@ -2383,7 +2422,8 @@ namespace LegionGU
 
 		float4 view = tex2Dfetch(FogCur, int2(3, 0));
 		float weather = LegionGUFlag(16u, WeatherMood) ? tex2Dfetch(FogCur, int2(5, 0)).x * (1.0 - 0.5 * view.y) : 0.0;
-		float t = FogDial() * (1.0 + WEATHER_FOG * weather);
+		float morning = FogMorning();
+		float t = FogDial() * (1.0 + WEATHER_FOG * weather) * (1.0 + MORNING_FOG * morning);
 		float2 a = t > 0.0 ? FogAmount(uv, t, depthState, view) : float2(0.0, 0.0);
 		// A protected interface rectangle keeps the game-composited colour. The world's depth under it cannot put fog,
 		// low mist or weather over a window (01.10).
@@ -2404,6 +2444,7 @@ namespace LegionGU
 		m.x *= 1.0 + RAIN_MIST_HEIGHT * rainMist;
 		m.z *= 1.0 + RAIN_MIST_DENSE * rainMist;
 		m.w = lerp(m.w, min(1.0, m.w * RAIN_MIST_MAX), rainMist);
+		m.z *= 1.0 + MORNING_MIST * morning;
 		// «Туман с высоты»: how much of the mist stays when the eye is high over the ground plane, on a cliff
 		// or in the air. At 0 the land below is clear (the old look), at 100 the valley keeps its blanket
 		// however high the camera stands. In flight the game's word scales it the same way.
@@ -2418,10 +2459,11 @@ namespace LegionGU
 		{
 			float reversed = EffectiveReversed(depthState.w);
 			float2 o = 0.45 * float2(BUFFER_RCP_WIDTH, BUFFER_RCP_HEIGHT);
+			float2 pat = FogPat();
 #if LEGIONGU_LITE
-			mist = MistAt(uv, reversed, ground, m, 1.0);
+			mist = MistAt(uv, reversed, ground, m, pat);
 #else
-			mist = 0.5 * (MistAt(uv - o, reversed, ground, m, 1.0) + MistAt(uv + o, reversed, ground, m, 1.0));
+			mist = 0.5 * (MistAt(uv - o, reversed, ground, m, pat) + MistAt(uv + o, reversed, ground, m, pat));
 #endif
 			mist *= depthState.x * (1.0 - smoothstep(0.6, 0.95, view.y)) * keepUI;
 		}
@@ -2445,19 +2487,8 @@ namespace LegionGU
 		{
 			o3 = lerp(o3, (o3 - WEATHER_PIVOT) * (1.0 - WEATHER_SOFT) + WEATHER_PIVOT, weather);
 			o3 *= lerp(float3(1.0, 1.0, 1.0), WEATHER_COOL, WEATHER_IMAGE_TINT * weather);
-			// Distant lightning (1.6.8): under a heavy overcast, a couple of times a minute, the sky and the far
-			// land flash softly for a third of a second. Driven by a hash of coarse time, so all pixels agree;
-			// never at night (the night keeps its own mood) and only in the open.
-			float cycle = floor(GUTimerFog * 0.001 / 7.3);
-			float gate = frac(sin(cycle * 12.9898) * 43758.5453);
-			float phase = frac(GUTimerFog * 0.001 / 7.3);
-			float flash = (gate > 0.72 ? 1.0 : 0.0) * saturate(1.0 - phase * 22.0) * weather * (1.0 - LegionGUNight()) * view.x;
-			if (flash > 0.0)
-			{
-				float fu = DepthU(RawDepth(uv), EffectiveReversed(depthState.w));
-				float farLift = max(SkyShare(fu), smoothstep(150.0, 500.0, Yards(fu)));
-				o3 += float3(0.10, 0.11, 0.13) * flash * farLift;
-			}
+			// The distant lightning of 1.6.8 is gone (05.12.2026): the sky colour cannot tell a storm from a grey
+			// day, so the far land and the sky blinked every 7 to 22 seconds under any overcast (owner).
 			// Weather also leaves a protected interface rectangle exactly as the game drew it.
 			o3 = lerp(c.rgb, o3, keepUI);
 		}
@@ -3215,7 +3246,7 @@ namespace LegionGU
 	static const float BRIDGE_GAP = 0.3;    // smallest step between black and white in each channel
 	static const float BRIDGE_HOLD = 2.0;   // seconds the last values stay after the strip is gone
 
-	texture2D BridgePrevTex { Width = 50; Height = 1; Format = RGBA32F; };
+	texture2D BridgePrevTex { Width = 52; Height = 1; Format = RGBA32F; };
 	sampler2D BridgePrev { Texture = BridgePrevTex; MinFilter = POINT; MagFilter = POINT; MipFilter = POINT; };
 
 	float3 BridgeCell(int i)
@@ -3268,7 +3299,7 @@ namespace LegionGU
 			bool live = seen || (prev0.x > 0.5 && since <= BRIDGE_HOLD);
 			return float4(live ? 1.0 : 0.0, since, seen ? 1.0 : 0.0, 1.0);
 		}
-		if (seen && texel <= 49)
+		if (seen && texel <= 51)
 			return float4(BridgeValue(1 + 2 * texel, th) / 63.0, 0.0, 0.0, 1.0);
 		return tex2Dfetch(BridgePrev, int2(texel, 0));
 	}

@@ -1,5 +1,5 @@
 -- GU-WOW by levan: the in-game panel for the GU-WOW ReShade effects. © 2026 levan, the author's licence (LICENSE-GUWOW.txt).
--- The settings travel to the shader as a strip of 103 cells, 4 by 4 pixels, in the top left corner of the screen.
+-- The settings travel to the shader as a strip of 107 cells, 4 by 4 pixels, in the top left corner of the screen.
 -- The effect LegionGUBridge (LegionGUbylevan.fx) reads the strip after the interface is drawn and covers it
 -- again, so it is not seen. Each colour channel is black or white, one bit. Cell 0 is black, cell 1 white, cell 2
 -- magenta (the signature); each value 0..63 takes two cells, high bits first; the last two are the checksum.
@@ -7,7 +7,7 @@
 
 local VERSION = "2.0.7-beta"
 local CELL = 4
-local CELLS = 103
+local CELLS = 107
 
 -- Russian on a Russian client, English elsewhere.
 local RU = GetLocale() == "ruRU"
@@ -28,8 +28,10 @@ local DEFAULTS = {
 	hazeStrength = 10, hdrStrength = 70, grain = 20, bokeh = false, photoBlur = 0,
 	-- 1.6.0: how much of the low mist stays seen from a height, and how defined the ray shafts are.
 	mistHigh = 0, rayDefinition = 60,
-	-- 1.6.7: the drift of the mist; the shader caps it at 40 (beta-1.0).
+	-- 1.6.7: the drift of the mist; since 05.12.2026 «Ветер», the fog pattern carried sideways.
 	mistFlow = 0,
+	-- 05.12.2026: the fog thicker at dawn, lying low in the valleys, in patches; 0 the look before them.
+	fogMorning = 0, fogValley = 0, fogPatches = 0,
 	-- 1.7.0: brightness and colour, 50 is the game's own picture.
 	bright = 50, contrast = 50, satur = 50, warmth = 50,
 	-- 1.7.1: the rays' own dials. In the open the old fixed cut was 22; 45 makes a field twice as sunlit.
@@ -95,7 +97,8 @@ local CODE_FLAGS2 = { "heatHaze", "cinemaHdr", "bokeh" }
 local LOOK = { fog = true, rays = true, night = true, weather = true, wet = true, eye = true,
 	hazeStrength = true, hdrStrength = true, grain = true, mistHigh = true, rayDefinition = true, mistFlow = true,
 	bright = true, contrast = true, satur = true, warmth = true,
-	raysOpen = true, raysReach = true, sunGlow = true, mistNear = true }
+	raysOpen = true, raysReach = true, sunGlow = true, mistNear = true,
+	fogMorning = true, fogValley = true, fogPatches = true }
 -- The personal tuning dials: the picture (1.7.0) and the rays (1.7.1). They are part of the look (a code and a
 -- user preset carry them), but the ready atmosphere presets leave them alone: «Golden Sunset» is about the air,
 -- not the player's screen or their rays taste.
@@ -497,8 +500,8 @@ local function Paint()
 		chatL, chatT, chatR, chatB,
 		Code(V("lightThreshold") or 50), Code(V("lightRadius") or 50), Code(V("motionBlur") or 0),
 		Code(V("playBlur") or 0), Code(Effective("gi")),
-		Code(V("moonTint") or 50), Code(V("nightStars") or 0), Code(0), Code(V("nightMist") or 50),
-		Code(V("fireFlicker") or 0), Code(V("nightEye") or 0) }
+		Code(V("moonTint") or 50), Code(V("nightStars") or 0), Code(V("fogMorning") or 0), Code(V("nightMist") or 50),
+		Code(V("fireFlicker") or 0), Code(V("nightEye") or 0), Code(V("fogValley") or 0), Code(V("fogPatches") or 0) }
 	for i, v in ipairs(extra) do
 		Cell(3 + 2 * (#VALUES + i), v)
 		sum = sum + v
@@ -1975,6 +1978,12 @@ Slider(panelAtmo, "mistDensity", T("Плотность низового тума
 	T("Насколько эта дымка непрозрачная. Выше — как вата", "How solid that haze is. Higher looks like cotton wool"))
 Slider(panelAtmo, "mistHigh", T("Туман с высоты: с гор и в полёте", "Mist from a height: hills and flight"), L + 6, -278, nil, nil, nil,
 	T("Сколько дымки видно внизу, когда вы на горе или летите. 0 — сверху всё чисто", "How much haze you see below from a hill or in flight. 0 keeps the view clear"))
+Slider(panelAtmo, "fogMorning", T("Утренний туман", "Morning fog"), L + 6, -320, nil, nil, nil,
+	T("На рассвете туман гуще, к полудню рассеивается, вечером немного возвращается. 0 — весь день одинаково", "The fog is thicker at dawn, clears by noon and comes back a little at dusk. 0 keeps it the same all day"))
+Slider(panelAtmo, "fogValley", T("Туман в долинах", "Fog in the valleys"), L + 6, -362, nil, nil, nil,
+	T("Дальний туман лежит внизу, а вершины гор поднимаются над ним. 0 — туман ровный по высоте", "The far fog lies low and the peaks rise above it. 0 keeps it even in height"))
+Slider(panelAtmo, "fogPatches", T("Клочья тумана", "Fog patches"), L + 6, -404, nil, nil, nil,
+	T("Туман неровный: где-то гуще, где-то просветы. 0 — ровная пелена", "Uneven fog: thicker here, clear gaps there. 0 is an even veil"))
 Header(panelAtmo, T("Погода и земля", "Weather and ground"), R, -60)
 Check(panelAtmo, "weather", T("Погодное настроение", "Weather mood"), R, -74)
 Check(panelAtmo, "wet", T("Мокрая земля в дождь", "Wet ground in rain"), R, -98)
@@ -1985,6 +1994,8 @@ Slider(panelAtmo, "hazeStrength", T("Марево в пустынях и огн�
 	T("Воздух дрожит от жары в пустынях и у лавы. В других местах его нет", "The air shimmers with heat in deserts and by lava. Nowhere else"))
 Slider(panelAtmo, "gi", T("Отражённый свет", "Bounced light"), R + 6, -248, nil, nil, nil,
 	T("Свет отражается от соседних поверхностей и окрашивает модели: от травы зеленоватый, от камня серый, как в WoW Forever. 0 — выключено. Самый тяжёлый эффект мода", "Light bounces off nearby surfaces and tints the models: green from grass, grey from stone, as in WoW Forever. 0 is off. The heaviest effect of the mod"))
+Slider(panelAtmo, "mistFlow", T("Ветер: туман плывёт", "Wind: the fog drifts"), R + 6, -290, nil, nil, nil,
+	T("Дымка и клочья тумана медленно плывут в одну сторону. 0 — штиль", "The haze and the fog patches drift slowly one way. 0 is calm"))
 
 Check(panelRays, "rays", T("Лучи солнца", "Sun rays"), L, -60)
 Slider(panelRays, "raysStrength", T("Сила лучей", "Ray strength"), L + 6, -100, nil, nil, nil,
@@ -2798,8 +2809,6 @@ ChatBack = function()
 end
 Check(page, "chatBack", T("Подложка под чатом, чтобы текст не тонул в мире", "A shade behind the chat, so the text does not sink into the world"), 16, -322, ChatBack)
 Slider(page, "targetFps", T("Держать кадров не ниже", "Keep FPS at least"), 330, -274, 20, 120)
-Slider(page, "mistFlow", T("Движение тумана: дымка плывёт", "Fog motion: the mist drifts"), 336, -320, nil, nil, 81,
-	T("Низовой туман медленно течёт и дышит. 0 — неподвижный туман, как раньше", "The ground mist slowly flows and breathes. 0 keeps it still, as before"))
 
 -- The panels page (1.7.3): how much of each game panel shows, in plain play and in photo mode, 100 whole, 0 gone.
 local panelPanels = NewPage("LegionGUPanelPanels", "Панели", "Panels",

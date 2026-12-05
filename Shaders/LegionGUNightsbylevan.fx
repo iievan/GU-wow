@@ -187,12 +187,14 @@
 #define LEGIONGU_CTL_GI 43       // the light bounced off nearby surfaces, 0 off (15.11.2026)
 #define LEGIONGU_CTL_MOON_TINT 44 // the moonlight tint, 50 the look of 27.11 (27.11.2026)
 #define LEGIONGU_CTL_STARS 45    // the stars and the moon against the darkened sky, 0 as the night curve leaves them
-#define LEGIONGU_CTL_FREE_46 46  // free: the moon halo and then the moon rays lived here, both removed (28.11.2026)
+#define LEGIONGU_CTL_FOG_MORNING 46 // «Утренний туман»: thicker fog at dawn and dusk, 0 off (05.12.2026)
 #define LEGIONGU_CTL_NIGHT_MIST 47 // the moonlit mist, 50 the old fixed half
 #define LEGIONGU_CTL_FLICKER 48  // the firelight flickers, 0 steady
 #define LEGIONGU_CTL_NIGHT_EYE 49 // night vision: soft dark corners and grain in the dark, 0 off
+#define LEGIONGU_CTL_FOG_VALLEY 50 // «Туман в долинах»: the far fog lies low, peaks stand over it, 0 off (05.12.2026)
+#define LEGIONGU_CTL_FOG_PATCHES 51 // «Клочья тумана»: uneven fog, thicker here, thinner there, 0 even (05.12.2026)
 #define LEGIONGU_CTL_CELL 4      // pixels per cell side
-#define LEGIONGU_CTL_CELLS 103   // black, white, the signature, two cells per setting, two for the checksum
+#define LEGIONGU_CTL_CELLS 107   // black, white, the signature, two cells per setting, two for the checksum
 #if __RENDERER__ < 0xa000
 #define LEGIONGU_CTL_PITCH (float(BUFFER_HEIGHT) / 256.0) // pixels per cell on Direct3D 9, see LegionGUbylevan.fx
 #endif
@@ -204,7 +206,7 @@
 #define LEGIONGU_NEED_PANEL 1
 #endif
 
-texture2D LegionGUCtlTex { Width = 50; Height = 1; Format = RGBA32F; };
+texture2D LegionGUCtlTex { Width = 52; Height = 1; Format = RGBA32F; };
 sampler2D LegionGUCtl { Texture = LegionGUCtlTex; MinFilter = POINT; MagFilter = POINT; MipFilter = POINT; };
 
 // The camera's motion this frame, shared between the effect files like the strip: xy = how far the picture
