@@ -1,5 +1,37 @@
 # Graphic Update.. Wow! (в разработке GU-WOW): история версий / Version history
 
+## 2.0.8-beta-lite «Живой туман» / "Living Fog"
+
+### Русский
+
+**Новое**
+- Ползунок «Утренний туман». На рассвете туман гуще, к полудню рассеивается, вечером немного возвращается.
+- Ползунок «Туман в долинах». Дальний туман лежит внизу, вершины гор поднимаются над ним.
+- Ползунок «Клочья тумана». Туман неровный: где-то гуще, где-то просветы.
+- Ползунок «Ветер». Дымка и клочья тумана медленно плывут в одну сторону. Он заменил старое «Движение тумана» и переехал на страницу «Атмосфера».
+- «Дальность тумана» выше 50 отодвигает стену тумана гораздо дальше: на 100 она в 32 раза дальше, чем на 50, а не в 5 раз.
+
+У всех новых ползунков 0 значит как было.
+
+**Исправлено**
+- Трава, кусты и мобы больше не торчат из низового тумана, как вырезанные из картона.
+- Под тяжёлыми тучами дальняя земля больше не вспыхивает раз в несколько секунд. Это были «далёкие молнии», они убраны: шейдер не умел отличить грозу от обычного серого неба.
+
+### English
+
+**New**
+- The Morning fog slider. The fog is thicker at dawn, clears by noon and comes back a little at dusk.
+- The Fog in the valleys slider. The far fog lies low and the peaks rise above it.
+- The Fog patches slider. Uneven fog: thicker here, clear gaps there.
+- The Wind slider. The haze and the fog patches drift slowly one way. It replaces the old Fog motion and moved to the Atmosphere page.
+- Fog distance above 50 pushes the fog wall much farther: at 100 it is 32 times farther than at 50, not 5 times.
+
+For every new slider 0 is as before.
+
+**Fixed**
+- Grass, bushes and mobs no longer stick out of the ground mist like cardboard cut-outs.
+- Under heavy clouds the far land no longer flashes every few seconds. That was the distant lightning, now removed: the shader could not tell a storm from a plain grey sky.
+
 ## 2.0.7-beta-lite «Игровая камера» / "Play Camera"
 
 ### Русский

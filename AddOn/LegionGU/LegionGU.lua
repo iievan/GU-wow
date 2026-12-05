@@ -5,7 +5,7 @@
 -- magenta (the signature); each value 0..63 takes two cells, high bits first; the last two are the checksum.
 -- Besides the settings the strip carries what only the game knows: the time of day, indoors, flying, photo mode.
 
-local VERSION = "2.0.7-beta"
+local VERSION = "2.0.8-beta"
 local CELL = 4
 local CELLS = 107
 
@@ -1489,8 +1489,8 @@ end
 -- Yes or no before a change that replaces or deletes something. The action runs only on «Accept».
 -- What is new, once after an update.
 StaticPopupDialogs["GUWOW_NEWS"] = {
-	text = T("Graphic Update.. Wow! обновлён: 2.0.7 «Игровая камера».\n\nКадр как в фоторежиме теперь и в обычной игре: герой сбоку, больше неба, размытие фона. Режимы камеры сохраняются под своим названием.\n\nКнопка «Настройка камеры» показывает обычную игру с одним окном, где всё настраивается на глазах.\n\nПанели исчезают плавно за полсекунды. Для каждой можно выбрать, когда она появляется: в бою, под мышью или никогда.\n\nМеню: /gu или кнопка у миникарты.",
-		"Graphic Update.. Wow! is updated: 2.0.7 “Play Camera”.\n\nThe photo mode framing now in plain play: the hero to the side, more sky, the background blur. Camera modes are saved by name.\n\nThe «Camera setup» button shows the plain game with one window, where everything is set before your eyes.\n\nPanels fade smoothly in half a second. For each you pick when it shows: in a fight, under the mouse or never.\n\nMenu: /gu or the minimap button."),
+	text = T("Graphic Update.. Wow! обновлён: 2.0.8 «Живой туман».\n\nНа странице «Атмосфера» четыре новых ползунка: утренний туман, туман в долинах, клочья тумана и ветер.\n\n«Дальность тумана» отодвигает стену тумана гораздо дальше.\n\nТрава и мобы больше не торчат из низового тумана, а вдали больше не мигают ложные молнии.\n\nМеню: /gu или кнопка у миникарты.",
+		"Graphic Update.. Wow! is updated: 2.0.8 “Living Fog”.\n\nFour new sliders on the Atmosphere page: morning fog, fog in the valleys, fog patches and wind.\n\n«Fog distance» pushes the fog wall much farther away.\n\nGrass and mobs no longer stick out of the ground mist, and false lightning no longer blinks in the distance.\n\nMenu: /gu or the minimap button."),
 	button1 = OKAY or "OK",
 	timeout = 0,
 	whileDead = 1,
